@@ -75,18 +75,9 @@ struct RaceDetailView: View {
                 }
                 .onDelete { indexSet in
                     for i in indexSet {
-                        let entry = sortedEntries[i]
-                        let snap = EntrySnapshot(from: entry)
-                        let raceId = race.persistentModelID
-                        undoManager?.registerUndo(withTarget: modelContext) { [snap] ctx in
-                            guard let raceRef = ctx.model(for: raceId) as? Race else { return }
-                            snap.restore(into: ctx, race: raceRef)
-                            // 取り消しで復元した出走馬は新しいレコードになる。自動保存を待つと、詳細画面に出たあとで
-                            // 一時 ID が恒久 ID に変わり、行が作り直されるため、表示前にここで保存する（Issue #55）
-                            try? ctx.save()
-                        }
-                        undoManager?.setActionName("出走馬を削除")
-                        modelContext.delete(entry)
+                        RecordDeletion.deleteEntry(
+                            sortedEntries[i], of: race, in: modelContext, undoManager: undoManager,
+                        )
                     }
                 }
                 Button { showingAddEntry = true } label: {
@@ -111,22 +102,9 @@ struct RaceDetailView: View {
                 }
                 .onDelete { indexSet in
                     for i in indexSet {
-                        let bet = sortedBets[i]
-                        let snap = BetSnapshot(from: bet)
-                        let raceId = race.persistentModelID
-                        undoManager?.registerUndo(withTarget: modelContext) { [snap, raceId] ctx in
-                            guard let races = try? ctx.fetch(FetchDescriptor<Race>()),
-                                  let raceRef = races.first(where: { $0.persistentModelID == raceId })
-                            else { return }
-                            let ticketTypes = (try? ctx.fetch(FetchDescriptor<TicketType>())) ?? []
-                            snap.restore(into: ctx, race: raceRef, ticketTypes: ticketTypes)
-                            // 取り消しで復元した馬券は新しいレコードになる。自動保存を待つと、詳細画面に出たあとで
-                            // 一時 ID が恒久 ID に変わり、行が作り直されるため、表示前にここで保存する（Issue #55）
-                            try? ctx.save()
-                        }
-                        undoManager?.setActionName("馬券を削除")
-                        (bet.selections ?? []).forEach { modelContext.delete($0) }
-                        modelContext.delete(bet)
+                        RecordDeletion.deleteBet(
+                            sortedBets[i], of: race, in: modelContext, undoManager: undoManager,
+                        )
                     }
                 }
                 Button { showingAddBet = true } label: {
