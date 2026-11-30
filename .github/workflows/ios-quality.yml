@@ -24,15 +24,7 @@ env:
   SWIFTFORMAT_VERSION: 0.64.4
   SWIFTLINT_VERSION: 0.63.3
   UI_GROUP_A: |-
-    JSON取り込みTest
-    競馬場選択Test
-    券種選択Test
-    ZIP往復Test
-    データ初期化Test
-    レース追加Test
-    設定Test
-    レース削除Test
-    タブバーナビゲーションTest
+    レース記録から収支確認までTest
 
 jobs:
   checks:
@@ -86,7 +78,7 @@ jobs:
 
       - name: 整形チェック
         run: |
-          swiftformat src/umalog src/umalogTests --swiftversion 6.2 \
+          swiftformat src/umalog src/umalogTests src/umalogUITests --swiftversion 6.2 \
             --lint --reporter github-actions-log 2>&1 | tee "$RESULTS/format.log"
 
       - name: Lint
@@ -141,8 +133,9 @@ jobs:
       - name: テスト（ビルドを含む）
         timeout-minutes: 60
         run: |
+          # Coverage is judged from unit tests only; scenario tests are excluded from it.
           if [ "$SUITE" = unit ]; then
-            selectors=(-only-testing:umalogTests)
+            selectors=(-only-testing:umalogTests -enableCodeCoverage YES)
           else
             selectors=(-parallel-testing-enabled NO)
             if [ "$SUITE" = ui-a ]; then
@@ -160,7 +153,6 @@ jobs:
             -destination "$DESTINATION" \
             "${selectors[@]}" \
             -onlyUsePackageVersionsFromResolvedFile \
-            -enableCodeCoverage YES \
             -resultBundlePath "$RESULTS/tests.xcresult" \
             2>&1 | tee "$RESULTS/tests.log"
 
@@ -172,8 +164,10 @@ jobs:
               --path "$RESULTS/tests.xcresult" > "$RESULTS/summary.json"
             xcrun xcresulttool get test-results tests \
               --path "$RESULTS/tests.xcresult" > "$RESULTS/test-tree.json"
-            xcrun xccov view --report --json "$RESULTS/tests.xcresult" \
-              > "$RESULTS/coverage.json"
+            if [ "$SUITE" = unit ]; then
+              xcrun xccov view --report --json "$RESULTS/tests.xcresult" \
+                > "$RESULTS/coverage.json"
+            fi
           fi
 
       - name: テスト結果とログを保存
@@ -187,7 +181,7 @@ jobs:
           if-no-files-found: warn
 
   coverage:
-    name: 合算カバレッジ
+    name: カバレッジ判定
     needs: [checks, tests]
     if: ${{ always() && !cancelled() && needs.checks.result == 'success' }}
     runs-on: xcode-27
@@ -212,38 +206,29 @@ jobs:
           ' "$RESULTS/unit/summary.json" "$RESULTS/ui-a/summary.json" \
             "$RESULTS/ui-b/summary.json" > /dev/null
 
-      - name: 合算行カバレッジを判定
+      # Scenario tests and Views/ are excluded from the gate (docs/tests.md).
+      - name: 行カバレッジを判定
         run: |
-          xcrun xcresulttool merge "$RESULTS/unit/tests.xcresult" \
-            "$RESULTS/ui-a/tests.xcresult" "$RESULTS/ui-b/tests.xcresult" \
-            --output-path "$RESULTS/merged.xcresult"
-          xcrun xccov view --report --json "$RESULTS/merged.xcresult" \
-            > "$RESULTS/merged-coverage.json"
-          jq -ers '
-            map([.targets[] | select(.name == "umalog.app")])
-            | if all(.[]; length == 1) then map(.[0])
+          jq -er '
+            [.targets[] | select(.name == "umalog.app")]
+            | if length == 1 then .[0]
               else error("umalog.appの計測対象が欠落または重複しています") end
-            | if all(.[];
-                ([.coveredLines, .executableLines] | all(.[]; type == "number" and floor == .))
-                and .executableLines > 0 and .coveredLines >= 0
-                and .coveredLines <= .executableLines)
-              then .[-1]
+            | [.files[] | select(.path | test("/src/umalog/Views/") | not)]
+            | {covered: (map(.coveredLines) | add), executable: (map(.executableLines) | add)}
+            | if ([.covered, .executable] | all(.[]; type == "number" and floor == .))
+                and .executable > 0 and .covered >= 0 and .covered <= .executable
+              then .
               else error("計測行数が不正または0です。結果を確認して再実行してください") end
-            | "umalog.app 合算行カバレッジ: \(.coveredLines)/\(.executableLines)行（\(.coveredLines / .executableLines * 100)%）、基準: 85%以上" as $summary
-            | if .coveredLines * 100 >= .executableLines * 85
+            | "umalog.app（Views/ を除く）行カバレッジ: \(.covered)/\(.executable)行（\(.covered / .executable * 100)%）、基準: 85%以上" as $summary
+            | if .covered * 100 >= .executable * 85
               then $summary + " — 合格" else error($summary + " — 基準未達") end
-          ' \
-            "$RESULTS/unit/coverage.json" "$RESULTS/ui-a/coverage.json" \
-            "$RESULTS/ui-b/coverage.json" \
-            "$RESULTS/merged-coverage.json" 2>&1 | tee "$RESULTS/coverage-check.txt"
+          ' "$RESULTS/unit/coverage.json" 2>&1 | tee "$RESULTS/coverage-check.txt"
 
-      - name: 合算レポートを保存
+      - name: カバレッジ判定結果を保存
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-results-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ env.RESULTS }}/merged-coverage.json
-            ${{ env.RESULTS }}/coverage-check.txt
+          path: ${{ env.RESULTS }}/coverage-check.txt
           retention-days: 7
           if-no-files-found: warn
