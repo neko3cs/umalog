@@ -425,6 +425,24 @@ enum RaceJSONImporter {
         }
     }
 
+    // MARK: Check
+
+    /// 貼り付けたテキストを検証し、保存前にプレビューする取り込み計画を作る。データは変更しない。
+    /// - Parameters:
+    ///   - text: 貼り付けたテキスト。
+    ///   - context: 照合先のモデルコンテキスト。
+    ///   - target: 更新するレース。レース一覧から取り込むときは nil。
+    /// - Returns: 取り込み計画。検証に失敗したら、原因のフィールドを並べた `RaceImportError`。
+    static func check(_ text: String, in context: ModelContext, target: Race?) -> Result<RaceImportPlan, RaceImportError> {
+        do {
+            return try .success(makePlan(for: parse(text), in: context, target: target))
+        } catch let error as RaceImportError {
+            return .failure(error)
+        } catch {
+            return .failure(RaceImportError(issues: [.init(path: "(JSON)", message: error.localizedDescription)]))
+        }
+    }
+
     // MARK: Plan
 
     /// 保存前にプレビューする取り込み計画を作る。データは変更しない。

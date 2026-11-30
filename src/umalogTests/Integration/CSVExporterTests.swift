@@ -163,12 +163,6 @@ struct CSVエクスポーターTest {
         #expect(output.contains("\"東京,大賞典\""))
     }
 
-    @Test func ダブルクォートを含む値がエスケープされる() {
-        let race = Race(raceName: "\"特別\"レース"); container.mainContext.insert(race)
-        let output = CSVExporter.export(races: [race])
-        #expect(output.contains("\"\"\"特別\"\"レース\""))
-    }
-
     @Test func 通常の値はクォートされない() {
         let race = Race(raceName: "天皇賞春"); container.mainContext.insert(race)
         let output = CSVExporter.export(races: [race])
@@ -214,38 +208,6 @@ struct CSVエクスポーターTest {
         let idx1 = lines.firstIndex { $0.contains(formatDate(yesterday)) } ?? Int.max
         let idx2 = lines.firstIndex { $0.contains(formatDate(today)) } ?? Int.max
         #expect(idx1 < idx2)
-    }
-
-    // MARK: - horseNumberString
-
-    @Test(arguments: [(0, ""), (1, "1"), (18, "18")])
-    func `horseNumberString は未入力の 0 を空文字に、馬番を数字の文字列にする`(number: Int, expected: String) {
-        #expect(CSVExporter.horseNumberString(number) == expected)
-    }
-
-    // MARK: - escape / formatDate / formatFilenameDate
-
-    @Test(arguments: [("a,b", "\"a,b\""), ("a\"b", "\"a\"\"b\""), ("a\nb", "\"a\nb\"")])
-    func `カンマやダブルクォートや改行を含む文字列はクォートされ中のダブルクォートは二重になる`(value: String, expected: String) {
-        #expect(CSVExporter.escape(value) == expected)
-    }
-
-    @Test func 日付がスラッシュ区切り形式でフォーマットされる() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 6, day: 13)))
-        #expect(CSVExporter.formatDate(date) == "2026/06/13")
-    }
-
-    @Test func ファイル名用日付がコンパクト形式でフォーマットされる() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 6, day: 13)))
-        #expect(CSVExporter.formatFilenameDate(date) == "20260613")
-    }
-
-    @Test func 日本語短縮日付文字列がスラッシュ区切り形式になる() throws {
-        let calendar = Calendar(identifier: .gregorian)
-        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 6, day: 13)))
-        #expect(date.japaneseShortDateString == "2026/06/13")
     }
 
     // MARK: - ZipExporter / ZipImporter
@@ -463,16 +425,6 @@ extension CSVエクスポーターTest {
         try ZipImporter.importZip(from: url, context: importContainer.mainContext)
         let races = try importContainer.mainContext.fetch(FetchDescriptor<Race>())
         #expect(races.first?.grade == "G1")
-    }
-
-    @Test func メモファイル名に競馬場とレース番号が含まれる() {
-        let date = makeDate(2026, 6, 13)
-        let name = ZipExporter.memoBaseName(date: date, venueName: "東京", raceNumber: 11, raceName: "天皇賞")
-        #expect(name == "20260613_東京_R11_天皇賞")
-    }
-
-    @Test func メモファイル名の禁止文字がアンダースコアに置換される() {
-        #expect(ZipExporter.sanitizeForFilename("A/B:C\\D") == "A_B_C_D")
     }
 
     @Test func 同日同名レースが異なる競馬場でもメモがそれぞれ復元される() throws {

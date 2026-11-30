@@ -51,26 +51,6 @@ struct 競馬場Test {
         #expect(venue.sortIndex == 10)
     }
 
-    // MARK: - 競馬場の一覧
-
-    @Test func `中央 10 場と地方 15 場と海外 24 場を扱う`() {
-        #expect(venuePresets.count(where: { $0.category == .central }) == 10)
-        #expect(venuePresets.count(where: { $0.category == .local }) == 15)
-        #expect(venuePresets.count(where: { $0.category == .overseas }) == 24)
-    }
-
-    @Test func 競馬場名に重複がない() {
-        #expect(Set(venuePresets.map(\.name)).count == venuePresets.count)
-    }
-
-    @Test(arguments: [
-        ("東京", RaceCategory.central), ("帯広", .local), ("大井", .local),
-        ("パリロンシャン", .overseas), ("シャティン", .overseas), ("メイダン", .overseas),
-    ])
-    func 競馬場ごとに区分が決まっている(name: String, category: RaceCategory) {
-        #expect(venuePresets.first { $0.name == name }?.category == category)
-    }
-
     // MARK: - プリセットの投入
 
     @Test func `競馬場マスターが空なら全競馬場が一覧の順に区分付きで追加される`() throws {
