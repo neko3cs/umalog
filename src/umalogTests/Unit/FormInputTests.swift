@@ -40,6 +40,11 @@ struct 入力フォームTest {
         #expect(EntryInput.suggestions(for: text, from: candidates) == expected)
     }
 
+    @Test func 騎手名と調教師名は過去の入力がなくてもプリセットから候補が出る() {
+        #expect(EntryInput.suggestions(for: "ルメ", from: jockeyPresets).contains("C.ルメール"))
+        #expect(EntryInput.suggestions(for: "国枝", from: trainerPresets).contains("国枝栄"))
+    }
+
     // MARK: - 馬券
 
     @Test func `買い目がないか購入額の合計が 0 の馬券は保存できない`() {
