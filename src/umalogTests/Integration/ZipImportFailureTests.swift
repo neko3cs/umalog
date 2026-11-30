@@ -255,12 +255,10 @@ extension ZIP取り込みの失敗Test {
         let context = container.mainContext
         context.insert(Race(raceNumber: 1, raceName: "削除したレース"))
         try context.save()
-        // レース一覧のスワイプ削除と同じく、スナップショットの復元を Undo に登録し、保存せずに削除する
+        // レース一覧のスワイプ削除と同じく、取り消しを登録して保存せずに削除する
         let undoManager = UndoManager()
         let race = try #require(try context.fetch(FetchDescriptor<Race>()).first)
-        let snapshot = RaceSnapshot(from: race)
-        undoManager.registerUndo(withTarget: context) { snapshot.restore(into: $0) }
-        context.delete(race)
+        RecordDeletion.deleteRace(race, in: context, undoManager: undoManager)
 
         #expect(throws: RestoreFailure.self) {
             try ZipImporter.replaceAllRaceData(in: context) { throw RestoreFailure() }

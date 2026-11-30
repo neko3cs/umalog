@@ -31,34 +31,8 @@ struct SelectionFormView: View {
     @State private var legacyTicketType: TicketType?
     /// 編集対象が旧カスタム券種の場合の元の券種名。
     @State private var legacyTicketTypeName: String = ""
-    /// 券種から頭数を自動決定できない場合に使う手動指定の頭数。
-    @State private var manualHorseCount: Int = 1
-    /// 選択中の買い方。
-    @State private var betStyle: BetStyle = .normal
-    /// 通常買いの 1 頭目の馬番。-1 は未選択。
-    @State private var horse1: Int = -1
-    /// 通常買いの 2 頭目の馬番。-1 は未選択。
-    @State private var horse2: Int = -1
-    /// 通常買いの 3 頭目の馬番。-1 は未選択。
-    @State private var horse3: Int = -1
-    /// ボックス買いで選択中の馬番集合。
-    @State private var boxHorses: Set<Int> = []
-    /// フォーメーション買いの軸 1 の馬番集合。
-    @State private var formLeg1: Set<Int> = []
-    /// フォーメーション買いの軸 2 の馬番集合。
-    @State private var formLeg2: Set<Int> = []
-    /// フォーメーション買いの軸 3 の馬番集合。
-    @State private var formLeg3: Set<Int> = []
-    /// 流し買いの軸の頭数（三連複・三連単のみ 1 / 2 を選べる）。
-    @State private var nagashiAxisCount: Int = 1
-    /// 流し買いの 1 頭目の軸の馬番。-1 は未選択。
-    @State private var nagashiAxis1: Int = -1
-    /// 流し買いの 2 頭目の軸の馬番。-1 は未選択。
-    @State private var nagashiAxis2: Int = -1
-    /// 流し買いの相手の馬番集合。
-    @State private var nagashiOpponents: Set<Int> = []
-    /// 流し買いの軸の着順指定（馬単・三連単のみ）。
-    @State private var nagashiPlacement: NagashiPlacement = .leading(axisCount: 1)
+    /// 出走馬から馬番を選ぶ入力の状態。券種名は `current` で現在の券種に合わせてから使う。
+    @State private var input = SelectionInput()
     /// 出走馬未登録時にテキスト入力される買い目文字列。
     @State private var selectionText: String = ""
     /// 入力中の 1 口あたりの金額（円）。
@@ -86,84 +60,16 @@ struct SelectionFormView: View {
         ticketTypes.filter(\.isPreset)
     }
 
-    /// 券種から一意に決まる頭数。決められない券種（未選択・旧カスタム券種）の場合は nil。
-    private var autoHorseCount: Int? {
-        switch currentTicketTypeName {
-        case "単勝", "複勝", "応援馬券": 1
-        default: NagashiSelection.horseCount(ticketTypeName: currentTicketTypeName)
-        }
-    }
-
-    /// 実際に使う頭数。券種から決まればそれを、決まらなければ手動指定を使う。
-    private var effectiveHorseCount: Int {
-        autoHorseCount ?? manualHorseCount
-    }
-
-    /// 選べる買い方。流しは組合せ点数を数えられる既知の券種でのみ選べる。
-    private var availableBetStyles: [BetStyle] {
-        NagashiSelection.horseCount(ticketTypeName: currentTicketTypeName) == nil
-            ? BetStyle.allCases.filter { $0 != .nagashi }
-            : BetStyle.allCases
-    }
-
-    /// 実際に使う買い方。1 頭の買い目に BOX / フォーメーション / 流しは成立しないため通常に固定する。
-    private var effectiveBetStyle: BetStyle {
-        guard effectiveHorseCount >= 2, availableBetStyles.contains(betStyle) else { return .normal }
-        return betStyle
-    }
-
-    /// 流し買いで実際に使う軸の頭数。2 頭の券種では常に 1 頭。
-    private var effectiveNagashiAxisCount: Int {
-        effectiveHorseCount >= 3 ? nagashiAxisCount : 1
-    }
-
-    /// 現在の券種が着順を区別するかどうか（馬単・三連単）。
-    private var isOrderedTicketType: Bool {
-        NagashiSelection.isOrdered(ticketTypeName: currentTicketTypeName)
-    }
-
-    /// 馬番選択 UI の状態から組み立てた買い目文字列。未選択・不足がある場合は空文字。
-    private var builtSelection: String {
-        switch effectiveBetStyle {
-        case .normal:
-            var nums: [Int] = []
-            if horse1 >= 0 {
-                nums.append(horse1)
-            }
-            if effectiveHorseCount >= 2, horse2 >= 0 {
-                nums.append(horse2)
-            }
-            if effectiveHorseCount >= 3, horse3 >= 0 {
-                nums.append(horse3)
-            }
-            return nums.map { "\($0)" }.joined(separator: "-")
-        case .box:
-            guard !boxHorses.isEmpty else { return "" }
-            return boxHorses.sorted().map { "\($0)" }.joined(separator: ",") + "[BOX]"
-        case .formation:
-            let activeLeg3 = effectiveHorseCount >= 3 ? formLeg3 : nil
-            let legs: [Set<Int>] = activeLeg3 != nil
-                ? [formLeg1, formLeg2, formLeg3]
-                : [formLeg1, formLeg2]
-            guard legs.allSatisfy({ !$0.isEmpty }) else { return "" }
-            return legs
-                .map { $0.sorted().map { "\($0)" }.joined(separator: ",") }
-                .joined(separator: "/")
-        case .nagashi:
-            let axes = effectiveNagashiAxisCount >= 2 ? [nagashiAxis1, nagashiAxis2] : [nagashiAxis1]
-            guard axes.allSatisfy({ $0 >= 0 }), !nagashiOpponents.isEmpty else { return "" }
-            return NagashiSelection(
-                axes: axes,
-                opponents: nagashiOpponents.sorted(),
-                axisPositions: isOrderedTicketType ? nagashiPlacement.positions : [],
-                isMulti: isOrderedTicketType && nagashiPlacement.isMulti,
-            ).notation
-        }
+    /// 現在の券種名に合わせた入力の状態。
+    private var current: SelectionInput {
+        var resolved = input
+        resolved.ticketTypeName = currentTicketTypeName
+        return resolved
     }
 
     /// 保存する買い目文字列。出走馬があれば選択 UI から、なければテキスト入力から得る。
     private var selection: String {
-        hasEntries ? builtSelection : selectionText
+        hasEntries ? current.builtSelection : selectionText
     }
 
     /// 現在の券種名。券種を選んでいればその名前、未選択なら旧カスタム券種名（なければ空文字）。
@@ -194,9 +100,9 @@ struct SelectionFormView: View {
             .keyboardDoneBar()
             .onAppear { setupInitialState() }
             .onChange(of: selectedTicketType) { _, _ in resetIfUserChange(resetStyle: true) }
-            .onChange(of: betStyle) { _, _ in resetIfUserChange(resetStyle: false) }
-            .onChange(of: manualHorseCount) { _, _ in resetIfUserChange(resetStyle: false) }
-            .onChange(of: nagashiAxisCount) { _, _ in resetIfUserChange(resetStyle: false) }
+            .onChange(of: input.betStyle) { _, _ in resetIfUserChange(resetStyle: false) }
+            .onChange(of: input.manualHorseCount) { _, _ in resetIfUserChange(resetStyle: false) }
+            .onChange(of: input.nagashiAxisCount) { _, _ in resetIfUserChange(resetStyle: false) }
         }
     }
 
@@ -220,8 +126,8 @@ struct SelectionFormView: View {
     /// 頭数・買い方・馬番（またはテキスト）を入力する買い目セクション。
     private var selectionSection: some View {
         Section("買い目") {
-            if autoHorseCount == nil {
-                Picker("頭数", selection: $manualHorseCount) {
+            if current.autoHorseCount == nil {
+                Picker("頭数", selection: $input.manualHorseCount) {
                     Text("1頭").tag(1)
                     Text("2頭").tag(2)
                     Text("3頭").tag(3)
@@ -229,16 +135,16 @@ struct SelectionFormView: View {
                 .pickerStyle(.segmented)
             }
 
-            if hasEntries, effectiveHorseCount >= 2 {
-                Picker("買い方", selection: $betStyle) {
-                    ForEach(availableBetStyles, id: \.self) {
+            if hasEntries, current.effectiveHorseCount >= 2 {
+                Picker("買い方", selection: $input.betStyle) {
+                    ForEach(current.availableBetStyles, id: \.self) {
                         Text($0.rawValue).tag($0)
                     }
                 }
                 .pickerStyle(.segmented)
             }
 
-            if hasEntries, effectiveBetStyle == .nagashi {
+            if hasEntries, current.effectiveBetStyle == .nagashi {
                 nagashiOptionPickers
             }
 
@@ -254,8 +160,8 @@ struct SelectionFormView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if hasEntries, !builtSelection.isEmpty {
-                LabeledContent("買い目", value: builtSelection)
+            if hasEntries, !current.builtSelection.isEmpty {
+                LabeledContent("買い目", value: current.builtSelection)
                     .foregroundStyle(.secondary)
             }
         }
@@ -307,26 +213,26 @@ struct SelectionFormView: View {
     /// 買い方に応じた馬番選択 UI（通常: ピッカー / ボックス: チェック行 / フォーメーション: 軸別チェック）。
     @ViewBuilder
     private var selectionRows: some View {
-        switch effectiveBetStyle {
+        switch current.effectiveBetStyle {
         case .normal:
-            horsePicker(label: "1頭目", selection: $horse1)
-            if effectiveHorseCount >= 2 {
-                horsePicker(label: "2頭目", selection: $horse2)
+            horsePicker(label: "1頭目", selection: $input.horse1)
+            if current.effectiveHorseCount >= 2 {
+                horsePicker(label: "2頭目", selection: $input.horse2)
             }
-            if effectiveHorseCount >= 3 {
-                horsePicker(label: "3頭目", selection: $horse3)
+            if current.effectiveHorseCount >= 3 {
+                horsePicker(label: "3頭目", selection: $input.horse3)
             }
 
         case .box:
             ForEach(sortedEntries) { entry in
                 Button {
-                    toggleSet(&boxHorses, entry.horseNumber)
+                    input.toggleBox(entry.horseNumber)
                 } label: {
                     HStack {
                         Text("\(entry.horseNumber)番 \(entry.horseName)")
                             .foregroundStyle(.primary)
                         Spacer()
-                        if boxHorses.contains(entry.horseNumber) {
+                        if input.boxHorses.contains(entry.horseNumber) {
                             Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
@@ -341,7 +247,7 @@ struct SelectionFormView: View {
                 Spacer()
                 legLabel("軸1")
                 legLabel("軸2")
-                if effectiveHorseCount >= 3 {
+                if current.effectiveHorseCount >= 3 {
                     legLabel("軸3")
                 }
             }
@@ -354,17 +260,17 @@ struct SelectionFormView: View {
                     Text(entry.horseName)
                         .lineLimit(1)
                     Spacer()
-                    legToggle(isOn: formLeg1.contains(entry.horseNumber)) {
-                        toggleSet(&formLeg1, entry.horseNumber)
+                    legToggle(isOn: input.formLeg1.contains(entry.horseNumber)) {
+                        input.toggleFormation(leg: 1, entry.horseNumber)
                     }
                     .accessibilityIdentifier("formation-leg1-\(entry.horseNumber)")
-                    legToggle(isOn: formLeg2.contains(entry.horseNumber)) {
-                        toggleSet(&formLeg2, entry.horseNumber)
+                    legToggle(isOn: input.formLeg2.contains(entry.horseNumber)) {
+                        input.toggleFormation(leg: 2, entry.horseNumber)
                     }
                     .accessibilityIdentifier("formation-leg2-\(entry.horseNumber)")
-                    if effectiveHorseCount >= 3 {
-                        legToggle(isOn: formLeg3.contains(entry.horseNumber)) {
-                            toggleSet(&formLeg3, entry.horseNumber)
+                    if current.effectiveHorseCount >= 3 {
+                        legToggle(isOn: input.formLeg3.contains(entry.horseNumber)) {
+                            input.toggleFormation(leg: 3, entry.horseNumber)
                         }
                         .accessibilityIdentifier("formation-leg3-\(entry.horseNumber)")
                     }
@@ -419,31 +325,12 @@ struct SelectionFormView: View {
         .buttonStyle(.plain)
     }
 
-    /// 集合内の値の有無をトグルする。
-    /// - Parameters:
-    ///   - set: 対象の集合。
-    ///   - value: トグルする値。
-    private func toggleSet(_ set: inout Set<Int>, _ value: Int) {
-        if set.contains(value) {
-            set.remove(value)
-        } else {
-            set.insert(value)
-        }
-    }
-
     /// ユーザー操作による券種・買い方の変更時に馬番選択をリセットする。初期値読み込み中は何もしない。
     /// - Parameter resetStyle: 買い方も通常に戻すかどうか。
     private func resetIfUserChange(resetStyle: Bool) {
         guard hasFinishedInitialLoad else { return }
-        horse1 = -1; horse2 = -1; horse3 = -1
-        boxHorses = []; formLeg1 = []; formLeg2 = []; formLeg3 = []
-        nagashiAxis1 = -1; nagashiAxis2 = -1; nagashiOpponents = []
+        input.clearSelections(resetStyle: resetStyle)
         selectionText = ""
-        if resetStyle {
-            betStyle = .normal
-            nagashiAxisCount = 1
-        }
-        nagashiPlacement = .leading(axisCount: resetStyle ? 1 : nagashiAxisCount)
     }
 
     // MARK: - Load / Save
@@ -468,40 +355,7 @@ struct SelectionFormView: View {
         unitPrice = existing.unitPrice
 
         if hasEntries {
-            let sel = existing.selection
-            if let nagashi = NagashiSelection(selection: sel) {
-                betStyle = .nagashi
-                nagashiAxisCount = min(2, nagashi.axes.count)
-                nagashiAxis1 = nagashi.axes[0]
-                nagashiAxis2 = nagashi.axes.count > 1 ? nagashi.axes[1] : -1
-                nagashiOpponents = Set(nagashi.opponents)
-                nagashiPlacement = nagashi.isMulti
-                    ? NagashiPlacement(positions: [], isMulti: true)
-                    : nagashi.axisPositions.isEmpty
-                    ? .leading(axisCount: nagashiAxisCount)
-                    : NagashiPlacement(positions: nagashi.axisPositions)
-            } else if sel.hasSuffix("[BOX]") {
-                betStyle = .box
-                boxHorses = Set(sel.dropLast(5).split(separator: ",").compactMap { Int($0) })
-            } else if sel.contains("/") {
-                betStyle = .formation
-                let parts = sel.split(separator: "/")
-                formLeg1 = Set(parts.first?.split(separator: ",").compactMap { Int($0) } ?? [])
-                formLeg2 = Set(
-                    parts.dropFirst().first?.split(separator: ",").compactMap { Int($0) } ?? [],
-                )
-                formLeg3 = Set(
-                    parts.dropFirst(2).first?.split(separator: ",").compactMap { Int($0) } ?? [],
-                )
-                manualHorseCount = parts.count >= 3 ? 3 : 2
-            } else {
-                betStyle = .normal
-                let nums = sel.split(separator: "-").compactMap { Int($0) }
-                manualHorseCount = max(1, min(3, nums.isEmpty ? 1 : nums.count))
-                horse1 = nums.isEmpty ? -1 : nums[0]
-                horse2 = nums.count > 1 ? nums[1] : -1
-                horse3 = nums.count > 2 ? nums[2] : -1
-            }
+            input = SelectionInput(parsing: existing.selection, ticketTypeName: currentTicketTypeName)
         } else {
             selectionText = existing.selection
         }
@@ -526,17 +380,17 @@ extension SelectionFormView {
     /// 流し買いの軸の頭数と着順指定のピッカー。
     @ViewBuilder
     private var nagashiOptionPickers: some View {
-        if effectiveHorseCount >= 3 {
-            Picker("軸の頭数", selection: $nagashiAxisCount) {
+        if current.effectiveHorseCount >= 3 {
+            Picker("軸の頭数", selection: $input.nagashiAxisCount) {
                 Text("軸1頭").tag(1)
                 Text("軸2頭").tag(2)
             }
             .pickerStyle(.segmented)
         }
-        if isOrderedTicketType {
-            Picker("軸の着順", selection: $nagashiPlacement) {
+        if current.isOrderedTicketType {
+            Picker("軸の着順", selection: $input.nagashiPlacement) {
                 ForEach(
-                    NagashiPlacement.options(horseCount: effectiveHorseCount, axisCount: effectiveNagashiAxisCount),
+                    NagashiPlacement.options(horseCount: current.effectiveHorseCount, axisCount: current.effectiveNagashiAxisCount),
                     id: \.self,
                 ) {
                     Text($0.label).tag($0)
@@ -544,18 +398,6 @@ extension SelectionFormView {
             }
             .pickerStyle(.segmented)
         }
-    }
-
-    /// 流し買いの軸・相手の列ラベル。着順指定がある場合は軸の列に着順を表示する。
-    private var nagashiColumnLabels: [String] {
-        let positioned = isOrderedTicketType && !nagashiPlacement.isMulti
-        let axisLabels = (0 ..< effectiveNagashiAxisCount).map { idx in
-            if positioned, idx < nagashiPlacement.positions.count {
-                return "\(nagashiPlacement.positions[idx])着"
-            }
-            return effectiveNagashiAxisCount >= 2 ? "軸\(idx + 1)" : "軸"
-        }
-        return axisLabels + ["相手"]
     }
 
     /// 流し買いの馬番選択行（軸は列ごとに 1 頭、相手は複数選択）。
@@ -566,7 +408,7 @@ extension SelectionFormView {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
-            ForEach(nagashiColumnLabels, id: \.self) { legLabel($0) }
+            ForEach(current.nagashiColumnLabels, id: \.self) { legLabel($0) }
         }
         ForEach(sortedEntries) { entry in
             let number = entry.horseNumber
@@ -578,48 +420,15 @@ extension SelectionFormView {
                 Text(entry.horseName)
                     .lineLimit(1)
                 Spacer()
-                legToggle(isOn: nagashiAxis1 == number) { selectNagashiAxis(1, number) }
+                legToggle(isOn: input.nagashiAxis1 == number) { input.selectNagashiAxis(1, number) }
                     .accessibilityIdentifier("nagashi-axis1-\(number)")
-                if effectiveNagashiAxisCount >= 2 {
-                    legToggle(isOn: nagashiAxis2 == number) { selectNagashiAxis(2, number) }
+                if current.effectiveNagashiAxisCount >= 2 {
+                    legToggle(isOn: input.nagashiAxis2 == number) { input.selectNagashiAxis(2, number) }
                         .accessibilityIdentifier("nagashi-axis2-\(number)")
                 }
-                legToggle(isOn: nagashiOpponents.contains(number)) { toggleNagashiOpponent(number) }
+                legToggle(isOn: input.nagashiOpponents.contains(number)) { input.toggleNagashiOpponent(number) }
                     .accessibilityIdentifier("nagashi-opponent-\(number)")
             }
         }
-    }
-
-    /// 流し買いの軸を選ぶ。選択済みの馬をもう一度選ぶと解除し、他の軸・相手と重複しないよう外す。
-    /// - Parameters:
-    ///   - axisIndex: 対象の軸（1 または 2）。
-    ///   - number: 選択した馬番。
-    private func selectNagashiAxis(_ axisIndex: Int, _ number: Int) {
-        let current = axisIndex == 1 ? nagashiAxis1 : nagashiAxis2
-        if nagashiAxis1 == number {
-            nagashiAxis1 = -1
-        }
-        if nagashiAxis2 == number {
-            nagashiAxis2 = -1
-        }
-        guard current != number else { return }
-        nagashiOpponents.remove(number)
-        if axisIndex == 1 {
-            nagashiAxis1 = number
-        } else {
-            nagashiAxis2 = number
-        }
-    }
-
-    /// 流し買いの相手をトグルする。軸に選ばれている馬を相手にした場合は軸から外す。
-    /// - Parameter number: トグルする馬番。
-    private func toggleNagashiOpponent(_ number: Int) {
-        if nagashiAxis1 == number {
-            nagashiAxis1 = -1
-        }
-        if nagashiAxis2 == number {
-            nagashiAxis2 = -1
-        }
-        toggleSet(&nagashiOpponents, number)
     }
 }

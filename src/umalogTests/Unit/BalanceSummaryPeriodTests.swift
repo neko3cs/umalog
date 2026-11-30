@@ -1,5 +1,5 @@
 //
-//  BalanceSummaryTests.swift
+//  BalanceSummaryPeriodTests.swift
 //  umalog
 //
 //  Created by neko3cs on 2026/06/17.

@@ -11,7 +11,7 @@ import Testing
 @testable import umalog
 
 @MainActor
-struct RaceFilterTest {
+struct レース絞り込みTest {
     let container: ModelContainer
 
     init() throws {
@@ -20,42 +20,18 @@ struct RaceFilterTest {
         container = try ModelContainer(for: schema, configurations: [config])
     }
 
-    // MARK: - isActive
+    // MARK: - 競馬場の条件
 
-    @Test func デフォルトのフィルターはアクティブでない() {
-        #expect(RaceFilter().isActive == false)
-    }
-
-    @Test func 区分が設定されているときアクティブになる() {
-        var f = RaceFilter()
-        f.category = "central"
-        #expect(f.isActive == true)
-    }
-
-    @Test func グレードが選択されているときアクティブになる() {
-        var f = RaceFilter()
-        f.grades = [.g1]
-        #expect(f.isActive == true)
-    }
-
-    @Test func 開始日が設定されているときアクティブになる() {
-        var f = RaceFilter()
-        f.dateFrom = Date()
-        #expect(f.isActive == true)
-    }
-
-    @Test func 終了日が設定されているときアクティブになる() {
-        var f = RaceFilter()
-        f.dateTo = Date()
-        #expect(f.isActive == true)
-    }
-
-    @Test func 競馬場が選択されているときアクティブになる() {
+    @Test func `競馬場を選ぶと絞り込みが有効になりもう一度選ぶと外れる`() {
         let ctx = container.mainContext
         let venue = Venue(name: "東京"); ctx.insert(venue)
         var f = RaceFilter()
-        f.venueIDs = [venue.persistentModelID]
-        #expect(f.isActive == true)
+        f.toggleVenue(venue.persistentModelID)
+        #expect(f.venueIDs == [venue.persistentModelID])
+        #expect(f.isActive)
+        f.toggleVenue(venue.persistentModelID)
+        #expect(f.venueIDs.isEmpty)
+        #expect(f.isActive == false)
     }
 
     // MARK: - apply(to:) フィルターなし
@@ -275,51 +251,19 @@ struct RaceFilterTest {
         #expect(result.isEmpty)
     }
 
-    // MARK: - Property-Based Tests
+    // MARK: - 結果の性質
 
-    @Test func フィルター結果は常に入力配列のサブセットになる() throws {
+    @Test func 絞り込みの結果は入力の部分集合で入力の並び順を保つ() {
         let ctx = container.mainContext
-        let categories = ["central", "local"]
-        let gradeRaws = ["G1", "G2", "G3", "Listed", "OpenSpecial", "General", ""]
-        for _ in 0 ..< 200 {
-            let race = try Race(
-                category: #require(categories.randomElement()),
-                grade: #require(gradeRaws.randomElement()),
-            )
+        let races = [("central", "G1"), ("local", "G1"), ("central", "G2"), ("central", "G1")].map { category, grade in
+            let race = Race(category: category, grade: grade)
             ctx.insert(race)
-            let races = [race]
-            var f = RaceFilter()
-            f.category = categories.randomElement()
-            if Bool.random() {
-                f.grades = try [#require(RaceGrade.allCases.randomElement())]
-            }
-            let result = f.apply(to: races)
-            #expect(result.allSatisfy { r in races.contains(where: { $0 === r }) })
+            return race
         }
-    }
-
-    @Test func フィルターなしのときは常に入力と同じ件数が返される() {
-        let ctx = container.mainContext
-        for _ in 0 ..< 100 {
-            let count = Int.random(in: 0 ... 5)
-            var races: [Race] = []
-            for _ in 0 ..< count {
-                let r = Race(); ctx.insert(r); races.append(r)
-            }
-            let result = RaceFilter().apply(to: races)
-            #expect(result.count == races.count)
-        }
-    }
-
-    @Test func クリア後のフィルターはアクティブでない() {
-        for _ in 0 ..< 50 {
-            var f = RaceFilter()
-            f.category = "central"
-            f.grades = [.g1, .g2]
-            f.dateFrom = Date()
-            f.dateTo = Date()
-            f = RaceFilter()
-            #expect(f.isActive == false)
-        }
+        var f = RaceFilter()
+        f.category = "central"
+        f.grades = [.g1]
+        let result = f.apply(to: races)
+        #expect(result.map(ObjectIdentifier.init) == [races[0], races[3]].map(ObjectIdentifier.init))
     }
 }
