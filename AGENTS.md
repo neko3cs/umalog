@@ -74,7 +74,7 @@ xcrun xccov view --report --only-targets merged.xcresult
 
 ### Sanitizers (ASan / TSan)
 
-Run each sanitizer as its own build with its own `-derivedDataPath` and `-resultBundlePath` — never both in one run (the two runtimes can't be combined, and a shared DerivedData can reuse the other sanitizer's binaries). `build/` is gitignored; `mkdir -p build` first. Run unit tests only; record the exit code before reading anything else.
+Run each sanitizer as its own build with its own `-derivedDataPath` and `-resultBundlePath` — never both in one run (the two runtimes can't be combined, and a shared DerivedData can reuse the other sanitizer's binaries). `build/` is gitignored; `mkdir -p build` first. Before rerunning, inspect any failures and `rm -rf` the previous `build/asan.xcresult` (or `build/tsan.xcresult`) — `-resultBundlePath` fails if the bundle already exists. Run unit tests only; record the exit code before reading anything else.
 
 ```bash
 xcodebuild test -project src/umalog.xcodeproj -scheme umalog \
@@ -97,11 +97,11 @@ xcrun xcresulttool get test-results summary --path build/asan.xcresult \
 grep -nE 'AddressSanitizer|ThreadSanitizer|SUMMARY:' build/asan.log
 ```
 
-TSan runs on the 64-bit Simulator only; it is not supported on iOS devices. A sanitizer run is slower than a normal one — if it stalls at 0% CPU, apply the "Running tests" notes below (boot the simulator first, judge by the `** TEST … **` line).
+A sanitizer run is slower than a normal one — if it stalls at 0% CPU, apply the "Running tests" notes below (boot the simulator first, judge by the `** TEST … **` line).
 
 ### SwiftPM dependency audit
 
-The only lockfile the build uses is `src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (format v3, top-level `pins`). Confirm no other one has appeared before auditing: `find . -name Package.resolved -not -path './.git/*' -not -path './build/*'`. `osv-scanner` is installed with Homebrew (2.7.1 checked 2026-11-30; `brew install osv-scanner` if missing) and needs network access to `api.osv.dev`.
+The only lockfile the build uses is `src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (format v3, top-level `pins`). Confirm no other one has appeared before auditing: `find . -name Package.resolved -not -path './.git/*' -not -path './build/*'`. `osv-scanner` is installed with Homebrew (2.7.1 checked 2026-11-30; `brew install osv-scanner` if missing) and needs network access to `api.osv.dev`. `mkdir -p build` first.
 
 ```bash
 osv-scanner --version
