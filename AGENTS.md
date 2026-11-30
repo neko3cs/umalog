@@ -24,6 +24,8 @@ iCloud sync (not yet built): default OFF, the user's private iCloud only.
 
 ## Commands
 
+Run them in the order, with the pass/rerun rules, that `docs/tests.md` (品質ゲートと基準) defines. Use the `iPhone 18 Pro` / `OS=27.0` destination everywhere, matching `IPHONEOS_DEPLOYMENT_TARGET = 27.0` (owner's choice, 2026-09-27); the `18.6` and `26.5` runtimes on this machine are below the deployment target. Generic test guides default to `iPhone 16,OS=latest` — `iPhone 16` exists only under `18.6`, so don't copy that destination.
+
 ```bash
 # Format
 swiftformat src/umalog src/umalogTests --swiftversion 6.2
@@ -68,9 +70,56 @@ xcrun xccov view --report --only-targets merged.xcresult
 # (Xcode 27.1, iOS 27 SDK; checked 2026-10-31). Tracing still fails with Rosetta 2
 # installed (SwiftPM's sandbox-exec "Bad CPU type", then clang spawn ENOENT).
 # Re-run once CodeQL supports Swift 6.4.
-# Sanitizers — the ASan runtime links into umalog.app/umalog.debug.dylib, not the
-# `umalog` stub; check that file with `otool -L` to confirm instrumentation.
 ```
+
+### Sanitizers (ASan / TSan)
+
+Run each sanitizer as its own build with its own `-derivedDataPath` and `-resultBundlePath` — never both in one run (the two runtimes can't be combined, and a shared DerivedData can reuse the other sanitizer's binaries). `build/` is gitignored; `mkdir -p build` first. Before rerunning, inspect any failures and `rm -rf` the previous `build/asan.xcresult` (or `build/tsan.xcresult`) — `-resultBundlePath` fails if the bundle already exists. Run unit tests only; record the exit code before reading anything else.
+
+```bash
+xcodebuild test -project src/umalog.xcodeproj -scheme umalog \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0' \
+  -only-testing:umalogTests \
+  -enableAddressSanitizer YES -enableThreadSanitizer NO \
+  -derivedDataPath build/asan-derived -resultBundlePath build/asan.xcresult \
+  > build/asan.log 2>&1; echo "asan exit=$?"
+# TSan: same command with -enableAddressSanitizer NO -enableThreadSanitizer YES,
+# build/tsan-derived, build/tsan.xcresult, build/tsan.log.
+
+# 1. Instrumentation — the runtime links into umalog.debug.dylib, not the `umalog` stub.
+otool -L build/asan-derived/Build/Products/Debug-iphonesimulator/umalog.app/umalog.debug.dylib \
+  | grep clang_rt.asan    # TSan: grep clang_rt.tsan in the tsan-derived build
+# 2. Test count, failures, runtime issues — totalTestCount must be > 0 and
+#    runtimeWarnings empty, even when the exit code is 0.
+xcrun xcresulttool get test-results summary --path build/asan.xcresult \
+  | jq '{result, totalTestCount, failedTests, skippedTests, runtimeWarnings}'
+# 3. Raw log — sanitizer reports also land here.
+grep -nE 'AddressSanitizer|ThreadSanitizer|SUMMARY:' build/asan.log
+```
+
+A sanitizer run is slower than a normal one — if it stalls at 0% CPU, apply the "Running tests" notes below (boot the simulator first, judge by the `** TEST … **` line).
+
+### SwiftPM dependency audit
+
+The only lockfile the build uses is `src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (format v3, top-level `pins`). Confirm no other one has appeared before auditing: `find . -name Package.resolved -not -path './.git/*' -not -path './build/*'`. `osv-scanner` is installed with Homebrew (2.7.1 checked 2026-11-30; `brew install osv-scanner` if missing) and needs network access to `api.osv.dev`. `mkdir -p build` first.
+
+```bash
+osv-scanner --version
+osv-scanner scan source --x-plugins=swift/packageresolved \
+  --lockfile=src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+  --all-packages --format=json --output-file=build/swiftpm-audit.json \
+  2> build/swiftpm-audit.log; echo "audit exit=$?"
+# Exit codes: 0 none found, 1 vulnerabilities found, 127 general error,
+# 128 no packages extracted. Any other non-zero: read the log.
+
+# Match extracted packages against pins — both lists must have the same count
+# and every pin's location/version must appear (osv drops the scheme and .git).
+jq -r '.results[].packages[] | "\(.package.name) \(.package.version) vulns=\(.vulnerabilities | length)"' build/swiftpm-audit.json
+jq -r '.pins[] | "\(.location) \(.state.version // "NO-VERSION")"' \
+  src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+```
+
+A pin with `NO-VERSION` (branch- or revision-only) can't be matched by version — treat it as unverified, not as clean. Exit code 0 with a pin missing from the output is not a pass. The release-notes / GitHub Security Advisories check in `docs/tests.md` still applies on top of this.
 
 ### GitHub Actions
 
@@ -89,8 +138,6 @@ gh run watch <run-id> -R neko3cs/umalog --exit-status
 ```
 
 Check the run's commit SHA and conclusion; download logs and `.xcresult` bundles from Artifacts (retained for 7 days).
-
-For Claude Code: use the `/test-code` skill to run the full sequence above, but override its iOS default destination (`iPhone 16,OS=latest`) with the one above. Use `iPhone 18 Pro` / `OS=27.0`, matching `IPHONEOS_DEPLOYMENT_TARGET = 27.0` (owner's choice, 2026-09-27); the `18.6` and `26.5` runtimes on this machine are below the deployment target, and `iPhone 16` exists only under `18.6`.
 
 ---
 
