@@ -191,14 +191,12 @@ struct RaceJSONImportView: View {
     private func check() {
         // キーボードが出ていると、入力欄の下に出すエラーが隠れるため閉じる
         isEditorFocused = false
-        do {
-            let data = try RaceJSONImporter.parse(text)
-            plan = try RaceJSONImporter.makePlan(for: data, in: modelContext, target: targetRace)
+        switch RaceJSONImporter.check(text, in: modelContext, target: targetRace) {
+        case let .success(checked):
+            plan = checked
             importError = nil
-        } catch let error as RaceImportError {
+        case let .failure(error):
             importError = error
-        } catch {
-            importError = RaceImportError(issues: [.init(path: "(JSON)", message: error.localizedDescription)])
         }
     }
 

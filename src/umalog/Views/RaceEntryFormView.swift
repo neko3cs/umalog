@@ -24,16 +24,8 @@ struct RaceEntryFormView: View {
     /// 全レースの出走馬。オートコンプリート候補の収集に使う。
     @Query private var allEntries: [RaceEntry]
 
-    /// 入力中の馬番。
-    @State private var horseNumber: Int = 1
-    /// 入力中の馬名。
-    @State private var horseName: String = ""
-    /// 入力中の騎手名。
-    @State private var jockeyName: String = ""
-    /// 入力中の調教師名。
-    @State private var trainerName: String = ""
-    /// 選択中の予想印。未選択の場合は nil。
-    @State private var selectedMark: PredictionMark?
+    /// 入力中の出走馬の情報。
+    @State private var input = EntryInput()
 
     /// 編集モードかどうか。
     private var isEditing: Bool {
@@ -42,29 +34,17 @@ struct RaceEntryFormView: View {
 
     /// 過去に入力した馬名からの部分一致候補。
     private var horseNameSuggestions: [String] {
-        guard !horseName.isEmpty else { return [] }
-        let names = Set(allEntries.map(\.horseName).filter { !$0.isEmpty })
-        return names.filter { $0.localizedStandardContains(horseName) && $0 != horseName }.sorted()
+        EntryInput.suggestions(for: input.horseName, from: allEntries.map(\.horseName))
     }
 
     /// 過去の入力と JRA プリセットを合わせた騎手名の部分一致候補。
     private var jockeyNameSuggestions: [String] {
-        guard !jockeyName.isEmpty else { return [] }
-        let pastNames = Set(allEntries.map(\.jockeyName).filter { !$0.isEmpty })
-        let combined = pastNames.union(jockeyPresets)
-        return combined
-            .filter { $0.localizedStandardContains(jockeyName) && $0 != jockeyName }
-            .sorted()
+        EntryInput.suggestions(for: input.jockeyName, from: allEntries.map(\.jockeyName) + jockeyPresets)
     }
 
     /// 過去の入力と JRA プリセットを合わせた調教師名の部分一致候補。
     private var trainerNameSuggestions: [String] {
-        guard !trainerName.isEmpty else { return [] }
-        let pastNames = Set(allEntries.map(\.trainerName).filter { !$0.isEmpty })
-        let combined = pastNames.union(trainerPresets)
-        return combined
-            .filter { $0.localizedStandardContains(trainerName) && $0 != trainerName }
-            .sorted()
+        EntryInput.suggestions(for: input.trainerName, from: allEntries.map(\.trainerName) + trainerPresets)
     }
 
     var body: some View {
@@ -74,20 +54,20 @@ struct RaceEntryFormView: View {
                     HStack {
                         Text("馬番")
                         Spacer()
-                        TextField("馬番", value: $horseNumber, format: .number)
+                        TextField("馬番", value: $input.horseNumber, format: .number)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 60)
                     }
 
-                    TextField("馬名", text: $horseName)
+                    TextField("馬名", text: $input.horseName)
                         .autocorrectionDisabled()
 
                     if !horseNameSuggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(horseNameSuggestions, id: \.self) { name in
-                                    Button(name) { horseName = name }
+                                    Button(name) { input.horseName = name }
                                         .buttonStyle(.bordered)
                                         .font(.caption)
                                         .tint(.secondary)
@@ -97,14 +77,14 @@ struct RaceEntryFormView: View {
                         }
                     }
 
-                    TextField("騎手名", text: $jockeyName)
+                    TextField("騎手名", text: $input.jockeyName)
                         .autocorrectionDisabled()
 
                     if !jockeyNameSuggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(jockeyNameSuggestions, id: \.self) { name in
-                                    Button(name) { jockeyName = name }
+                                    Button(name) { input.jockeyName = name }
                                         .buttonStyle(.bordered)
                                         .font(.caption)
                                         .tint(.secondary)
@@ -114,14 +94,14 @@ struct RaceEntryFormView: View {
                         }
                     }
 
-                    TextField("調教師名（任意）", text: $trainerName)
+                    TextField("調教師名（任意）", text: $input.trainerName)
                         .autocorrectionDisabled()
 
                     if !trainerNameSuggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(trainerNameSuggestions, id: \.self) { name in
-                                    Button(name) { trainerName = name }
+                                    Button(name) { input.trainerName = name }
                                         .buttonStyle(.bordered)
                                         .font(.caption)
                                         .tint(.secondary)
@@ -136,14 +116,14 @@ struct RaceEntryFormView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 10) {
                         ForEach(PredictionMark.allCases, id: \.self) { mark in
                             Button {
-                                selectedMark = selectedMark == mark ? nil : mark
+                                input.toggleMark(mark)
                             } label: {
                                 Text(mark.rawValue)
                                     .font(.title2)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
                                     .background(
-                                        selectedMark == mark
+                                        input.mark == mark
                                             ? Color.accentColor.opacity(0.25)
                                             : Color.secondary.opacity(0.1),
                                     )
@@ -164,10 +144,10 @@ struct RaceEntryFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isEditing ? "更新" : "追加") {
-                        save()
+                        input.save(editing: entry, race: race, in: modelContext)
                         dismiss()
                     }
-                    .disabled(horseName.isEmpty)
+                    .disabled(!input.canSave)
                 }
             }
             .keyboardDoneBar()
@@ -177,37 +157,6 @@ struct RaceEntryFormView: View {
 
     /// 編集モードなら編集対象の値を、新規モードなら既存出走馬の最大馬番 + 1 を入力フィールドに設定する。
     private func loadIfEditing() {
-        if let entry {
-            horseNumber = entry.horseNumber
-            horseName = entry.horseName
-            jockeyName = entry.jockeyName
-            trainerName = entry.trainerName
-            selectedMark = entry.mark
-        } else {
-            let maxNum = (race.entries ?? []).map(\.horseNumber).max() ?? 0
-            horseNumber = maxNum + 1
-        }
-    }
-
-    /// 入力値を保存する。編集モードなら既存出走馬を更新し、新規モードなら出走馬を挿入する。
-    private func save() {
-        if let entry {
-            entry.horseNumber = horseNumber
-            entry.horseName = horseName
-            entry.jockeyName = jockeyName
-            entry.trainerName = trainerName
-            entry.mark = selectedMark
-        } else {
-            let sortIndex = (race.entries ?? []).count
-            modelContext.insert(RaceEntry(
-                race: race, horseNumber: horseNumber, horseName: horseName,
-                jockeyName: jockeyName, trainerName: trainerName,
-                predictionMark: selectedMark?.rawValue,
-                sortIndex: sortIndex,
-            ))
-            // 自動保存を待つと、追加した出走馬が詳細画面に出たあとで一時 ID が恒久 ID に変わり、行が作り直される。
-            // 表示前に ID を確定させるため、ここで保存する（Issue #55）
-            try? modelContext.save()
-        }
+        input = entry.map { EntryInput(entry: $0) } ?? EntryInput(nextIn: race)
     }
 }

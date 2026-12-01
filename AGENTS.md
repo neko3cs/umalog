@@ -28,7 +28,7 @@ Run them in the order, with the pass/rerun rules, that `docs/tests.md` (品質�
 
 ```bash
 # Format
-swiftformat src/umalog src/umalogTests --swiftversion 6.2
+swiftformat src/umalog src/umalogTests src/umalogUITests --swiftversion 6.2
 
 # Lint
 swiftlint lint --config .swiftlint.yml
@@ -55,12 +55,15 @@ xcrun xccov view --report --only-targets src/TestResults.xcresult
 # --only-targets takes no argument; `--only-targets umalogTests` fails with
 # "unrecognized file format". Line coverage only — xccov has no branch coverage.
 
-# Combined coverage — target ≥ 85% for umalog.app (owner-agreed 2026-10-31, #43).
-# Run both test commands above with -enableCodeCoverage YES and their own
-# -resultBundlePath, then merge. A UI run can record umalog.app as 0/0 while all
-# tests pass (seen once on 2026-10-31) — rerun it rather than trusting the drop.
-xcrun xcresulttool merge unit.xcresult ui.xcresult --output-path merged.xcresult
-xcrun xccov view --report --only-targets merged.xcresult
+# Coverage gate — ≥ 85% line coverage of umalog.app excluding Views/, measured
+# from umalogTests alone (owner decision; docs/tests.md). UI tests are not
+# measured, so don't merge their xcresult. The rate is summed lines over the
+# non-Views files, not an average of per-file rates — the same jq as CI.
+xcrun xccov view --report --json src/TestResults.xcresult | jq -r '
+  [.targets[] | select(.name == "umalog.app")][0]
+  | [.files[] | select(.path | test("/src/umalog/Views/") | not)]
+  | (map(.coveredLines) | add) as $c | (map(.executableLines) | add) as $e
+  | "\($c)/\($e) = \($c / $e * 100)%"'
 
 # Mutation tests — skip; Muter crashes (SIGBUS exit 138) on Xcode 26 and, per the
 # owner, doesn't support current Xcode (not re-run on 27.1).
@@ -123,11 +126,11 @@ A pin with `NO-VERSION` (branch- or revision-only) can't be matched by version �
 
 ### GitHub Actions
 
-`.github/workflows/ios-quality.yml` (`iOS 品質チェック`) provides formatting, lint, build, full unit/UI tests, and an 85% combined app line-coverage gate. A hosted run with unit tests and two UI groups on separate runners took **34 minutes** (Xcode 27.1, 2026-11-05) and **52 minutes** (2026-11-08, ui-b alone took 51m30s against ui-a's 24m46s — a sign `UI_GROUP_A` needs rebalancing); these are single measurements, not guaranteed durations. Consider this cost when choosing between hosted full-suite checks and local checks on the M5 Mac.
+`.github/workflows/ios-quality.yml` (`iOS 品質チェック`) provides formatting, lint, build, full unit/UI tests, and an 85% line-coverage gate on `umalog.app` excluding `Views/`, measured from the unit-test job only. A hosted run with unit tests and two UI groups on separate runners took **34 minutes** (Xcode 27.1, 2026-11-05) and **52 minutes** (2026-11-08); these are single measurements, not guaranteed durations. Consider this cost when choosing between hosted full-suite checks and local checks on the M5 Mac.
 
 - **Automatic runs (#78)**: it runs on a non-draft PR — when it is opened or reopened ready, marked Ready for review, or pushed to while ready. Every push to a ready PR costs a full run, so batch review fixes into one push. Draft PRs only get runs whose jobs are all skipped. A new run on the same PR, converting the PR back to draft, or closing/merging it cancels the one in progress (`concurrency` is keyed on `refs/pull/<n>/merge`). PR runs test the merge commit with `main`, not the branch tip; GitHub starts none while the PR has merge conflicts — so during a conflict converting to draft cancels nothing, and an in-progress run must be cancelled by hand. Changing the PR's base branch does not re-run it. A manual run on the same branch is a separate concurrency group and is not cancelled. PRs from forks are skipped so outside code never runs on the `xcode-27` runners.
 
-- **Hosted UI test distribution**: balance the groups by measured execution time at test-class granularity. When tests grow or timings drift, use per-class durations from xcresult to rebalance `UI_GROUP_A` so both UI jobs finish at similar times. Group B is the complement, so new classes enter B automatically; check its load after adding tests. Keep this tuning separate from local M5 parallelism.
+- **Hosted UI test distribution**: balance the groups by measured execution time at test-class granularity. When tests grow or timings drift, use per-class durations from xcresult to rebalance `UI_GROUP_A` so both UI jobs finish at similar times. Group B is the complement, so new classes enter B automatically; check its load after adding tests. Keep this tuning separate from local M5 parallelism. A local single run (5 workers, 2026-12-01) measured `レース記録から収支確認までTest` at 676 s against 470 s for the other four classes combined, so group A holds that class alone; a class can't be split across groups, so split the class itself if its share keeps growing.
 
 Manual dispatch requires the workflow to be present on `main`. Push the target branch first, then select it in Actions → iOS 品質チェック → Run workflow, or use:
 
@@ -212,6 +215,6 @@ Check the run's commit SHA and conclusion; download logs and `.xcresult` bundles
 - **XCUITest element quirks on iOS 27.0**: a compact `DatePicker` in a `Form` row has no label — assert on the row title (`app.staticTexts["開始日"]`). In export mode, `UIDocumentPickerViewController`'s Cancel is an `Other` element — query `descendants(matching: .any)`. The top of a sheet's `TextEditor` sits under the nav bar: tap lower (`dy: 0.3`) and retry until `app.keyboards` appears. `swipeDown()` on an unscrolled sheet dismisses it.
 - **`swipeLeft()` on a `List` row wrapping a `NavigationLink` can fail or reveal-then-collapse the delete action** (iOS 26 simulator; not an app bug). Retry the swipe (see `レース削除Test.testレースをスワイプして削除できる()`).
 - **Swipe-to-delete on plain `List` rows**: `swipeLeft()` starts at the element's centre, so on a narrow `StaticText` it barely moves; dragging to the left edge full-swipes and deletes without showing the button. Drag from x≈360 to x≈220 (see `swipeToDelete(rowLabeled:)` in `DetailScenarioTests.swift`).
-- **Shake-to-undo can't be driven from XCUITest** (no shake API): the undo closures in `RaceDetailView` and `ContentView`'s undo alert stay uncovered by design — don't chase them for coverage.
+- **Shake-to-undo can't be driven from XCUITest** (no shake API): `ContentView`'s undo alert stays uncovered by design — don't chase it for coverage. The undo closures themselves live in `RecordDeletion` and are covered by integration tests that call `UndoManager.undo()`.
 - **Manual Simulator checks can shake** (iOS 27.0 runtime, 2026-11-17): `xcrun simctl spawn <udid> notifyutil -p com.apple.UIKit.SimulatorShake` raises the undo prompt — use it to walk undo acceptance rows (it needs no Simulator.app window, so it works on a `simctl boot`-only device).
 - **The system document picker can't be driven end-to-end from UI tests**: on parallel clones, taps on a file cell are ignored; saving onto an existing same-named file fails silently; and the picker opens in the last-used folder — the owner's `このiPhone内/Backup` on the shared simulator (with `-parallel-testing-worker-count 1` no clone is used, so exports land in the owner's Files). Test the round trip with `--UITestingSkipDocumentPicker` (`ZIP往復Test`) and the post-pick code in `DocumentPickerCoordinatorTests.swift`; keep picker UI tests to open-and-cancel.
