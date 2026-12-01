@@ -1,6 +1,7 @@
 included:
   - src/umalog
   - src/umalogTests
+  - src/umalogUITests
 
 excluded:
   - src/umalog.xcodeproj

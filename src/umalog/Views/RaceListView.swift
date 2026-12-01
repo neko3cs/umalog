@@ -29,19 +29,14 @@ struct RaceListView: View {
     /// ソート方向。true なら日付昇順、false なら降順。
     @State private var sortAscending = false
 
-    /// フィルターとソートを適用したレース配列。
+    /// フィルターを適用したレース配列。
     private var filteredRaces: [Race] {
-        let base = filter.isActive ? filter.apply(to: races) : races
-        return base.sorted { sortAscending ? $0.date < $1.date : $0.date > $1.date }
+        filter.isActive ? filter.apply(to: races) : races
     }
 
-    /// フィルター適用後のレースを日付（その日の 0 時）でグループ化し、ソート方向に従って並べた配列。
-    private var groupedRaces: [(Date, [Race])] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: filteredRaces) { race in
-            calendar.startOfDay(for: race.date)
-        }
-        return grouped.sorted { sortAscending ? $0.key < $1.key : $0.key > $1.key }
+    /// フィルター適用後のレースを開催日ごとに区切り、ソート方向に従って並べた配列。
+    private var daySections: [RaceDaySection] {
+        RaceListOrder.sections(of: filteredRaces, ascending: sortAscending)
     }
 
     var body: some View {
@@ -52,21 +47,22 @@ struct RaceListView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 List {
-                    ForEach(groupedRaces, id: \.0) { date, dayRaces in
+                    ForEach(daySections, id: \.date) { section in
                         Section {
-                            ForEach(dayRaces.sorted { $0.raceNumber < $1.raceNumber }) { race in
+                            ForEach(section.races) { race in
                                 NavigationLink(destination: RaceDetailView(race: race)) {
                                     RaceRowView(race: race)
                                 }
                             }
                             .onDelete { indexSet in
-                                let sorted = dayRaces.sorted { $0.raceNumber < $1.raceNumber }
                                 for index in indexSet {
-                                    deleteRace(sorted[index])
+                                    RecordDeletion.deleteRace(
+                                        section.races[index], in: modelContext, undoManager: undoManager,
+                                    )
                                 }
                             }
                         } header: {
-                            Text(date.japaneseShortDateString)
+                            Text(section.date.japaneseShortDateString)
                                 .accessibilityIdentifier("race-date-header")
                         }
                     }
@@ -140,23 +136,6 @@ struct RaceListView: View {
                 RaceFilterView(filter: $filter)
             }
         }
-    }
-
-    /// レースを子データごと削除する。削除前にスナップショットを取り、シェイクで復元できるよう Undo を登録する。
-    /// - Parameter race: 削除対象のレース。
-    private func deleteRace(_ race: Race) {
-        let snapshot = RaceSnapshot(from: race)
-        undoManager?.registerUndo(withTarget: modelContext) { [snapshot] ctx in
-            snapshot.restore(into: ctx)
-        }
-        undoManager?.setActionName("レースを削除")
-
-        (race.entries ?? []).forEach { modelContext.delete($0) }
-        for bet in race.bets ?? [] {
-            (bet.selections ?? []).forEach { modelContext.delete($0) }
-            modelContext.delete(bet)
-        }
-        modelContext.delete(race)
     }
 }
 
