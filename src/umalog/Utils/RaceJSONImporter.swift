@@ -602,9 +602,6 @@ enum RaceJSONImporter {
         race.trackType = data.trackType
         race.trackCondition = data.trackCondition
         race.grade = data.grade.rawValue
-        race.firstPlaceHorseNumber = data.firstPlaceHorseNumber
-        race.secondPlaceHorseNumber = data.secondPlaceHorseNumber
-        race.thirdPlaceHorseNumber = data.thirdPlaceHorseNumber
 
         let kept = plan.entries.filter { $0.kind != .delete }.compactMap(\.existing)
         var nextSortIndex = (kept.map(\.sortIndex).max() ?? -1) + 1
@@ -615,7 +612,9 @@ enum RaceJSONImporter {
                 context.insert(RaceEntry(
                     race: race, horseNumber: imported.horseNumber, horseName: imported.horseName,
                     jockeyName: imported.jockeyName, trainerName: imported.trainerName,
-                    predictionMark: imported.mark?.rawValue, sortIndex: nextSortIndex,
+                    predictionMark: imported.mark?.rawValue,
+                    finishPosition: finishPosition(for: imported.horseNumber, in: data),
+                    sortIndex: nextSortIndex,
                 ))
                 nextSortIndex += 1
             case .update:
@@ -624,12 +623,15 @@ enum RaceJSONImporter {
                 entry.jockeyName = imported.jockeyName
                 entry.trainerName = imported.trainerName
                 entry.mark = imported.mark
+                applyTopThreeFinishPosition(to: entry, from: data)
+            case .unchanged:
+                if let entry = entryPlan.existing {
+                    applyTopThreeFinishPosition(to: entry, from: data)
+                }
             case .delete:
                 if let entry = entryPlan.existing {
                     context.delete(entry)
                 }
-            case .unchanged:
-                break
             }
         }
         // 取り込んだレース・出走馬はすぐ一覧と詳細画面に出る。自動保存を待つと表示後に一時 ID が恒久 ID に変わり、
@@ -638,8 +640,35 @@ enum RaceJSONImporter {
         return race
     }
 
-    // MARK: Prompt
+    /// 取り込みデータの 1〜3 着馬番から指定馬番の着順を返す。該当しなければ nil。
+    /// - Parameters:
+    ///   - horseNumber: 馬番。
+    ///   - data: 検証済みの取り込みデータ。
+    /// - Returns: 1〜3 着のいずれか、または nil。
+    private static func finishPosition(for horseNumber: Int, in data: RaceImportData) -> Int? {
+        guard horseNumber > 0 else { return nil }
+        if data.firstPlaceHorseNumber == horseNumber { return 1 }
+        if data.secondPlaceHorseNumber == horseNumber { return 2 }
+        if data.thirdPlaceHorseNumber == horseNumber { return 3 }
+        return nil
+    }
 
+    /// 取り込みデータの 1〜3 着を出走馬へ反映する。1〜3 着から外れた馬の 1〜3 着は解除し、4 着以降は維持する。
+    /// - Parameters:
+    ///   - entry: 更新対象の出走馬。
+    ///   - data: 検証済みの取り込みデータ。
+    private static func applyTopThreeFinishPosition(to entry: RaceEntry, from data: RaceImportData) {
+        if let position = finishPosition(for: entry.horseNumber, in: data) {
+            entry.finishPosition = position
+        } else if let current = entry.finishPosition, (1 ... 3).contains(current) {
+            entry.finishPosition = nil
+        }
+    }
+}
+
+// MARK: - Prompt
+
+extension RaceJSONImporter {
     /// AI に渡すプロンプト。出力のルール・JSON Schema・出力例を含む。
     /// - Note: JSON Schema だけでは「着順の馬番は entries にある」「JSON に無い馬は削除される」を伝えきれないため、指示文を添える。
     static var promptForAI: String {

@@ -82,6 +82,38 @@ struct 入力フォームの保存Test {
         #expect(race.trackCondition == "重")
     }
 
+    @Test func レースの編集で着順を変更すると出走馬の着順に反映される() {
+        let race = Race(); container.mainContext.insert(race)
+        let horse1 = RaceEntry(race: race, horseNumber: 1, horseName: "ウマ1", finishPosition: 1)
+        let horse2 = RaceEntry(race: race, horseNumber: 2, horseName: "ウマ2")
+        let horse3 = RaceEntry(race: race, horseNumber: 3, horseName: "ウマ3")
+        container.mainContext.insert(horse1)
+        container.mainContext.insert(horse2)
+        container.mainContext.insert(horse3)
+
+        var edit = RaceInput(race: race)
+        #expect(edit.firstPlaceHorseNumber == 1)
+        edit.firstPlaceHorseNumber = 2
+        edit.secondPlaceHorseNumber = 3
+        edit.thirdPlaceHorseNumber = 1
+        edit.save(editing: race, in: container.mainContext)
+
+        #expect(horse2.finishPosition == 1)
+        #expect(horse3.finishPosition == 2)
+        #expect(horse1.finishPosition == 3)
+        #expect(race.firstPlaceHorseNumber == 2)
+        #expect(race.secondPlaceHorseNumber == 3)
+        #expect(race.thirdPlaceHorseNumber == 1)
+
+        // 既に 3 着に入っている馬を 2 着へ移すと、元の 3 着は自動的に未入力になる
+        var move = RaceInput(race: race)
+        move.secondPlaceHorseNumber = 1
+        #expect(move.thirdPlaceHorseNumber == 0)
+        move.save(editing: race, in: container.mainContext)
+        #expect(race.secondPlaceHorseNumber == 1)
+        #expect(race.thirdPlaceHorseNumber == 0)
+    }
+
     // MARK: - 出走馬
 
     @Test func 新しい出走馬の馬番は既存の最大馬番の次になり保存すると並び順が末尾になる() throws {
@@ -117,6 +149,30 @@ struct 入力フォームの保存Test {
         #expect(entry.jockeyName == "騎手")
         #expect(entry.trainerName == "調教師")
         #expect(race.entries?.count == 1)
+    }
+
+    @Test func 出走馬の登録と編集で着順を設定および解除できる() throws {
+        let race = Race(); container.mainContext.insert(race)
+        var input = EntryInput(nextIn: race)
+        input.horseName = "ウマ1"
+        input.finishPosition = 4
+        input.save(editing: nil, race: race, in: container.mainContext)
+
+        let saved = try #require(race.entries?.first)
+        #expect(saved.finishPosition == 4)
+
+        var edit = EntryInput(entry: saved)
+        #expect(edit.finishPosition == 4)
+        edit.finishPosition = 1
+        edit.save(editing: saved, race: race, in: container.mainContext)
+        #expect(saved.finishPosition == 1)
+        #expect(race.firstPlaceHorseNumber == 1)
+
+        var clear = EntryInput(entry: saved)
+        clear.finishPosition = nil
+        clear.save(editing: saved, race: race, in: container.mainContext)
+        #expect(saved.finishPosition == nil)
+        #expect(race.firstPlaceHorseNumber == 0)
     }
 
     // MARK: - 馬券

@@ -163,8 +163,37 @@ final class レース記録から収支確認までTest: UIテストケース {
         selectFinishPosition("2着", horse: "3番 本命の弟")
         selectFinishPosition("3着", horse: "2番 対抗馬")
 
+        // レース編集シートからも着順を変更できる
+        tapWhenReady(findElement("race-edit-menu"))
+        tapWhenReady(findElement("edit-race-button"))
+        XCTAssertTrue(app.navigationBars["レースを編集"].waitForExistence(timeout: 5))
+        let secondPicker = findElement("race-form-second-place-picker")
+        swipeUpUntilHittable(secondPicker)
+        secondPicker.tap()
+        tapMenuItem("2番 対抗馬")
+        app.navigationBars["レースを編集"].buttons["更新"].tap()
+        XCTAssertTrue(app.navigationBars[raceName].waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH '2着' AND label CONTAINS '2番 対抗馬'"))
+                .firstMatch.waitForExistence(timeout: 5),
+        )
+
+        // 出走馬編集シートからも着順を設定できる（4着以降を含む）
+        app.swipeDown()
+        tapWhenReady(hittableText("対抗馬"))
+        XCTAssertTrue(app.navigationBars["出走馬を編集"].waitForExistence(timeout: 5))
+        let entryFinishPicker = findElement("entry-finish-position-picker")
+        swipeUpUntilHittable(entryFinishPicker)
+        entryFinishPicker.tap()
+        tapMenuItem("4着")
+        app.navigationBars["出走馬を編集"].buttons["更新"].tap()
+        XCTAssertTrue(app.navigationBars[raceName].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["4着"].waitForExistence(timeout: 5))
+
         // 保存した馬券を開き直して払戻額を入力する
-        tapWhenReady(hittableText("1,2,3[BOX]"))
+        let betRow = app.staticTexts["1,2,3[BOX]"]
+        swipeUpUntilHittable(betRow)
+        betRow.tap()
         XCTAssertTrue(app.navigationBars["馬券を編集"].waitForExistence(timeout: 5))
         // 入力欄には 0 が入っている。右端をタップして末尾にカーソルを置き、0 を消してから入力する
         let payoutField = app.textFields.firstMatch

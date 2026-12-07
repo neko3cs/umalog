@@ -124,7 +124,7 @@ struct ZIP取り込みの券種紐付けTest {
         let ctx = container.mainContext
         let umatan = TicketType(name: "馬単", sortIndex: 5); ctx.insert(umatan)
         let race = Race(raceNumber: 11); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 100); ctx.insert(bet)
+        let bet = Bet(race: race); ctx.insert(bet)
         let sel = BetSelection(bet: bet, ticketType: umatan, ticketTypeName: "馬単", selection: "1-2")
         ctx.insert(sel)
         bet.selections = [sel]

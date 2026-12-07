@@ -24,8 +24,6 @@ final class Bet {
     var selection: String = ""
     /// 1 口あたりの金額（円）。旧データモデルの互換用フィールド。
     var unitPrice: Int = 100
-    /// 購入額合計（円）。
-    var purchaseAmount: Int = 0
     /// 払戻額（円）。0 は未精算を示す。
     var payoutAmount: Int = 0
     /// 表示順。CloudKit 互換のため ordered relationship の代わりに使う。
@@ -38,7 +36,6 @@ final class Bet {
     ///   - ticketTypeName: 券種名（互換用）。
     ///   - selection: 買い目文字列（互換用）。
     ///   - unitPrice: 1 口あたりの金額（互換用）。
-    ///   - purchaseAmount: 購入額合計。
     ///   - payoutAmount: 払戻額（0 は未精算）。
     ///   - sortIndex: 表示順。
     init(
@@ -47,7 +44,6 @@ final class Bet {
         ticketTypeName: String = "",
         selection: String = "",
         unitPrice: Int = 100,
-        purchaseAmount: Int = 0,
         payoutAmount: Int = 0,
         sortIndex: Int = 0,
     ) {
@@ -56,9 +52,18 @@ final class Bet {
         self.ticketTypeName = ticketTypeName
         self.selection = selection
         self.unitPrice = unitPrice
-        self.purchaseAmount = purchaseAmount
         self.payoutAmount = payoutAmount
         self.sortIndex = sortIndex
+    }
+
+    /// 購入額合計（円）。配下の買い目の購入額の合計を導出する。
+    /// 買い目を持たない旧形式の馬券では、互換フィールド（単価 × 組合せ点数）から算出する。
+    var purchaseAmount: Int {
+        let currentSelections = selections ?? []
+        if currentSelections.isEmpty {
+            return selection.isEmpty ? 0 : unitPrice * max(1, combinationCount)
+        }
+        return currentSelections.reduce(0) { $0 + $1.purchaseAmount }
     }
 
     /// この馬券の収支（払戻額 − 購入額）。

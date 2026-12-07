@@ -171,19 +171,21 @@ struct JSON取り込みTest {
     @Test func 更新を保存すると出走馬が追加削除され馬券は残る() throws {
         let ctx = container.mainContext
         let race = try importInitialRace()
-        ctx.insert(Bet(race: race, purchaseAmount: 100))
+        ctx.insert(Bet(race: race))
         try ctx.save()
 
         try RaceJSONImporter.apply(updatePlan(RaceJSONFixture.json(
-            race: { $0["distance"] = 2400 },
+            race: { $0["distance"] = 2400; $0["firstPlaceHorseNumber"] = 3 },
             entries: [RaceJSONFixture.entryObject(1, "ウマA", mark: ""), RaceJSONFixture.entryObject(3, "ウマC", mark: "▲")],
         ), target: race), in: ctx)
 
         #expect(try races().count == 1)
         #expect(race.distance == 2400)
+        #expect(race.firstPlaceHorseNumber == 3)
         let entries = (race.entries ?? []).sorted { $0.horseNumber < $1.horseNumber }
         #expect(entries.map(\.horseNumber) == [1, 3])
         #expect(entries.map(\.mark) == [nil, .tanana])
+        #expect(entries.map(\.finishPosition) == [nil, 1])
         #expect(try ctx.fetch(FetchDescriptor<RaceEntry>()).count == 2)
         #expect(race.bets?.count == 1)
     }

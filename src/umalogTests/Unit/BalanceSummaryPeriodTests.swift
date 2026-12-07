@@ -10,7 +10,12 @@ import Testing
 @testable import umalog
 
 struct 収支集計期間計算Test {
-    private let calc = BalanceSummaryPeriodCalc()
+    private let calc: BalanceSummaryPeriodCalc = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = Locale(identifier: "ja_JP")
+        cal.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
+        return BalanceSummaryPeriodCalc(calendar: cal)
+    }()
 
     private func makeDate(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12) -> Date {
         var comps = DateComponents()
@@ -197,5 +202,38 @@ struct 収支集計期間計算Test {
         let to = makeDate(2026, 6, 30)
         let title = calc.rangeTitle(from: from, to: to)
         #expect(!title.contains("〜"))
+    }
+
+    // MARK: - タイムゾーンと暦法
+
+    @Test func 既定のイニシャライザは端末のカレンダーを使う() {
+        let defaultCalc = BalanceSummaryPeriodCalc()
+        #expect(defaultCalc.calendar == Calendar.current)
+    }
+
+    @Test func タイムゾーンに応じた日境界で集計期間が作られる() throws {
+        var london = Calendar(identifier: .gregorian)
+        london.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        let londonCalc = BalanceSummaryPeriodCalc(calendar: london)
+        // ロンドン 2026/10/31 17:00（UTC+0）= 日本時間 2026/11/01 02:00
+        let raceDate = try #require(london.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 17)))
+        let oct31 = try #require(londonCalc.interval(for: .daily, date: london.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 12))!))
+        let nov01 = try #require(londonCalc.interval(for: .daily, date: london.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12))!))
+
+        #expect(raceDate >= oct31.start && raceDate < oct31.end)
+        #expect(!(raceDate >= nov01.start && raceDate < nov01.end))
+    }
+
+    @Test func 和暦や仏暦でも基準日の年を含む年範囲を返す() throws {
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let jpCalc = BalanceSummaryPeriodCalc(calendar: japanese)
+        let date = makeDate(2026, 6, 15)
+        #expect(jpCalc.yearRange(around: date).contains(jpCalc.year(from: date)))
+
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let bdCalc = BalanceSummaryPeriodCalc(calendar: buddhist)
+        #expect(bdCalc.yearRange(around: date).contains(bdCalc.year(from: date)))
     }
 }

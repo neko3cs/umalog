@@ -26,8 +26,10 @@ struct BalanceSummaryView: View {
     /// 期間モードの終了日。
     @State private var toDate: Date = .init()
 
-    /// 期間計算ロジック。
-    private let calc = BalanceSummaryPeriodCalc()
+    /// 期間計算ロジック。端末のカレンダー（タイムゾーン含む）の変更にも追従する。
+    private var calc: BalanceSummaryPeriodCalc {
+        BalanceSummaryPeriodCalc(calendar: .autoupdatingCurrent)
+    }
 
     /// 現在の集計期間に開催日が含まれるレースの集計。
     private var summary: BalanceSummary {
@@ -130,7 +132,7 @@ struct BalanceSummaryView: View {
                     get: { calc.year(from: selectedDate) },
                     set: { selectedDate = calc.setYear($0, in: selectedDate) },
                 )) {
-                    ForEach(2000 ... 2050, id: \.self) { year in
+                    ForEach(calc.yearRange(around: selectedDate), id: \.self) { year in
                         Text(verbatim: "\(year)年").tag(year)
                     }
                 }
@@ -150,7 +152,7 @@ struct BalanceSummaryView: View {
                 get: { calc.year(from: selectedDate) },
                 set: { selectedDate = calc.setYear($0, in: selectedDate) },
             )) {
-                ForEach(2000 ... 2050, id: \.self) { year in
+                ForEach(calc.yearRange(around: selectedDate), id: \.self) { year in
                     Text(verbatim: "\(year)年").tag(year)
                 }
             }
@@ -167,7 +169,7 @@ struct BalanceSummaryView: View {
                 .environment(\.locale, Locale(identifier: "ja_JP"))
             DatePicker("終了日", selection: $toDate, displayedComponents: .date)
                 .environment(\.locale, Locale(identifier: "ja_JP"))
-            if fromDate > toDate {
+            if calc.rangeInterval(from: fromDate, to: toDate) == nil {
                 Text("開始日は終了日より前に設定してください")
                     .font(.caption)
                     .foregroundStyle(.red)

@@ -32,7 +32,7 @@ struct 記録の削除Test {
         ctx.insert(race)
         ctx.insert(RaceEntry(race: race, horseNumber: 1, horseName: "ウマA", predictionMark: "◎"))
         ctx.insert(RaceEntry(race: race, horseNumber: 2, horseName: "ウマB", sortIndex: 1))
-        let bet = Bet(race: race, purchaseAmount: 400, payoutAmount: 1200)
+        let bet = Bet(race: race, payoutAmount: 1200)
         ctx.insert(bet)
         ctx.insert(BetSelection(bet: bet, ticketType: umaren, ticketTypeName: "馬連", selection: "1-2", unitPrice: 300))
         ctx.insert(BetSelection(bet: bet, ticketTypeName: "単勝", selection: "1", unitPrice: 100, sortIndex: 1))
