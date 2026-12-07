@@ -110,9 +110,15 @@ enum ZipImporter {
         /// - Returns: 1〜3 着のいずれか、または nil。
         func position(for horseNumber: Int) -> Int? {
             guard horseNumber > 0 else { return nil }
-            if first == horseNumber { return 1 }
-            if second == horseNumber { return 2 }
-            if third == horseNumber { return 3 }
+            if first == horseNumber {
+                return 1
+            }
+            if second == horseNumber {
+                return 2
+            }
+            if third == horseNumber {
+                return 3
+            }
             return nil
         }
     }
