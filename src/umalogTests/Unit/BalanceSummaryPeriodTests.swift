@@ -217,8 +217,10 @@ struct 収支集計期間計算Test {
         let londonCalc = BalanceSummaryPeriodCalc(calendar: london)
         // ロンドン 2026/10/31 17:00（UTC+0）= 日本時間 2026/11/01 02:00
         let raceDate = try #require(london.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 17)))
-        let oct31 = try #require(londonCalc.interval(for: .daily, date: london.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 12))!))
-        let nov01 = try #require(londonCalc.interval(for: .daily, date: london.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12))!))
+        let oct31Date = try #require(london.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 12)))
+        let nov01Date = try #require(london.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12)))
+        let oct31 = try #require(londonCalc.interval(for: .daily, date: oct31Date))
+        let nov01 = try #require(londonCalc.interval(for: .daily, date: nov01Date))
 
         #expect(raceDate >= oct31.start && raceDate < oct31.end)
         #expect(!(raceDate >= nov01.start && raceDate < nov01.end))

@@ -647,9 +647,15 @@ enum RaceJSONImporter {
     /// - Returns: 1〜3 着のいずれか、または nil。
     private static func finishPosition(for horseNumber: Int, in data: RaceImportData) -> Int? {
         guard horseNumber > 0 else { return nil }
-        if data.firstPlaceHorseNumber == horseNumber { return 1 }
-        if data.secondPlaceHorseNumber == horseNumber { return 2 }
-        if data.thirdPlaceHorseNumber == horseNumber { return 3 }
+        if data.firstPlaceHorseNumber == horseNumber {
+            return 1
+        }
+        if data.secondPlaceHorseNumber == horseNumber {
+            return 2
+        }
+        if data.thirdPlaceHorseNumber == horseNumber {
+            return 3
+        }
         return nil
     }
 
