@@ -69,7 +69,7 @@ struct RaceDetailView: View {
 
             Section {
                 ForEach(sortedEntries) { entry in
-                    EntryRowView(entry: entry, position: race.finishPosition(forHorseNumber: entry.horseNumber))
+                    EntryRowView(entry: entry, position: entry.finishPosition)
                         .contentShape(Rectangle())
                         .onTapGesture { editingEntry = EditTarget(model: entry) }
                 }
@@ -89,9 +89,9 @@ struct RaceDetailView: View {
             }
 
             Section("着順") {
-                FinishPositionPicker(label: "1着", selection: $race.firstPlaceHorseNumber, entries: sortedEntries)
-                FinishPositionPicker(label: "2着", selection: $race.secondPlaceHorseNumber, entries: sortedEntries)
-                FinishPositionPicker(label: "3着", selection: $race.thirdPlaceHorseNumber, entries: sortedEntries)
+                FinishPositionPicker(label: "1着", selection: finishPositionBinding(for: 1), entries: sortedEntries)
+                FinishPositionPicker(label: "2着", selection: finishPositionBinding(for: 2), entries: sortedEntries)
+                FinishPositionPicker(label: "3着", selection: finishPositionBinding(for: 3), entries: sortedEntries)
             }
 
             Section {
@@ -175,6 +175,16 @@ struct RaceDetailView: View {
         .sheet(isPresented: $showingAddBet) { BetFormView(race: race) }
         .sheet(item: $editingEntry) { target in RaceEntryFormView(race: race, entry: target.model) }
         .sheet(item: $editingBet) { target in BetFormView(race: race, bet: target.model) }
+    }
+
+    /// 指定した着順（1〜3 着）の馬番を読み書きするバインディングを返す。
+    /// - Parameter position: 対象の着順（1〜3）。
+    /// - Returns: 馬番（0 は未入力）のバインディング。
+    private func finishPositionBinding(for position: Int) -> Binding<Int> {
+        Binding(
+            get: { race.horseNumber(forFinishPosition: position) },
+            set: { race.setFinishHorseNumber($0, forPosition: position) },
+        )
     }
 }
 
@@ -260,7 +270,7 @@ private struct MemoEditView: View {
 struct EntryRowView: View {
     /// 表示対象の出走馬。
     let entry: RaceEntry
-    /// この馬の着順（1〜3）。入賞していない場合は nil。
+    /// この馬の着順。未確定の場合は nil。
     var position: Int?
 
     var body: some View {

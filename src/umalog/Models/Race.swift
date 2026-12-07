@@ -33,12 +33,6 @@ final class Race {
     var memo: String = ""
     /// 表示順。CloudKit 互換のため ordered relationship の代わりに使う。
     var sortIndex: Int = 0
-    /// 1 着の馬番。0 は未入力。
-    var firstPlaceHorseNumber: Int = 0
-    /// 2 着の馬番。0 は未入力。
-    var secondPlaceHorseNumber: Int = 0
-    /// 3 着の馬番。0 は未入力。
-    var thirdPlaceHorseNumber: Int = 0
     /// 出走馬の一覧。レース削除時にカスケード削除される。
     @Relationship(deleteRule: .cascade, inverse: \RaceEntry.race)
     var entries: [RaceEntry]?
@@ -58,9 +52,6 @@ final class Race {
     ///   - category: 区分（`RaceCategory` の rawValue）。
     ///   - grade: グレード識別子。
     ///   - memo: Markdown 形式のメモ。
-    ///   - firstPlaceHorseNumber: 1 着の馬番（0 は未入力）。
-    ///   - secondPlaceHorseNumber: 2 着の馬番（0 は未入力）。
-    ///   - thirdPlaceHorseNumber: 3 着の馬番（0 は未入力）。
     ///   - sortIndex: 表示順。
     init(
         date: Date = Date(),
@@ -73,9 +64,6 @@ final class Race {
         category: String = "central",
         grade: String = "",
         memo: String = "",
-        firstPlaceHorseNumber: Int = 0,
-        secondPlaceHorseNumber: Int = 0,
-        thirdPlaceHorseNumber: Int = 0,
         sortIndex: Int = 0,
     ) {
         self.date = date
@@ -88,28 +76,54 @@ final class Race {
         self.category = category
         self.grade = grade
         self.memo = memo
-        self.firstPlaceHorseNumber = firstPlaceHorseNumber
-        self.secondPlaceHorseNumber = secondPlaceHorseNumber
-        self.thirdPlaceHorseNumber = thirdPlaceHorseNumber
         self.sortIndex = sortIndex
     }
 
-    /// 指定馬番の着順（1〜3 着）を返す。
-    /// - Note: 馬番 0 は「未入力」を意味するため、着順欄が未入力（= 0）でも誤って一致しないよう常に nil を返す。
+    /// 1 着の馬番。出走馬の `finishPosition == 1` から導出する。未確定の場合は 0。
+    var firstPlaceHorseNumber: Int {
+        horseNumber(forFinishPosition: 1)
+    }
+
+    /// 2 着の馬番。出走馬の `finishPosition == 2` から導出する。未確定の場合は 0。
+    var secondPlaceHorseNumber: Int {
+        horseNumber(forFinishPosition: 2)
+    }
+
+    /// 3 着の馬番。出走馬の `finishPosition == 3` から導出する。未確定の場合は 0。
+    var thirdPlaceHorseNumber: Int {
+        horseNumber(forFinishPosition: 3)
+    }
+
+    /// 指定した着順の出走馬の馬番を返す。該当する出走馬がいない場合は 0。
+    /// - Parameter position: 着順（1 以上）。
+    /// - Returns: 該当馬の馬番。未確定または不正な着順なら 0。
+    func horseNumber(forFinishPosition position: Int) -> Int {
+        guard position > 0 else { return 0 }
+        return (entries ?? []).first { $0.finishPosition == position }?.horseNumber ?? 0
+    }
+
+    /// 指定した着順の出走馬を設定する。元の該当馬の着順は解除し、`horseNumber` が 0 なら未確定にする。
+    /// - Parameters:
+    ///   - horseNumber: 設定する馬番（0 は未確定）。
+    ///   - position: 対象の着順（1 以上）。
+    func setFinishHorseNumber(_ horseNumber: Int, forPosition position: Int) {
+        guard position > 0 else { return }
+        for entry in entries ?? [] where entry.finishPosition == position {
+            entry.finishPosition = nil
+        }
+        guard horseNumber > 0 else { return }
+        if let target = (entries ?? []).first(where: { $0.horseNumber == horseNumber }) {
+            target.finishPosition = position
+        }
+    }
+
+    /// 指定馬番の着順を返す。
+    /// - Note: 馬番 0 は「未入力」を意味するため常に nil を返す。
     /// - Parameter number: 判定対象の馬番。
-    /// - Returns: 1〜3 着に該当すればその着順、それ以外は nil。
+    /// - Returns: 該当出走馬の着順。未確定または未登録の場合は nil。
     func finishPosition(forHorseNumber number: Int) -> Int? {
         guard number > 0 else { return nil }
-        if firstPlaceHorseNumber == number {
-            return 1
-        }
-        if secondPlaceHorseNumber == number {
-            return 2
-        }
-        if thirdPlaceHorseNumber == number {
-            return 3
-        }
-        return nil
+        return (entries ?? []).first { $0.horseNumber == number }?.finishPosition
     }
 
     /// 馬場状態の選択肢。

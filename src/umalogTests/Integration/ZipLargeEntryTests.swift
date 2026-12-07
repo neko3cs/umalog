@@ -136,7 +136,7 @@ struct ZIPの大きなファイルTest {
         let race = Race(date: Self.raceDate, raceNumber: 11, raceName: "馬券の多いレース")
         ctx.insert(race)
         let bets = (0 ..< 500).map { index in
-            let bet = Bet(race: race, purchaseAmount: (index + 1) * 100, payoutAmount: index * 10, sortIndex: index)
+            let bet = Bet(race: race, payoutAmount: index * 10, sortIndex: index)
             ctx.insert(bet)
             let selection = BetSelection(
                 bet: bet, ticketTypeName: "馬連", selection: "\(index % 18 + 1)-\((index + 1) % 18 + 1)",

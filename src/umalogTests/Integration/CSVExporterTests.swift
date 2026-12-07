@@ -77,7 +77,9 @@ struct CSVエクスポーターTest {
     @Test func レース行に購入合計が含まれる() {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 1500, payoutAmount: 0); ctx.insert(bet)
+        let bet = Bet(race: race, payoutAmount: 0); ctx.insert(bet)
+        let sel = BetSelection(bet: bet, selection: "1", unitPrice: 1500, combinationCount: 1); ctx.insert(sel)
+        bet.selections = [sel]
         race.bets = [bet]
         let output = CSVExporter.export(races: [race])
         #expect(output.contains(",1500,"))
@@ -86,7 +88,9 @@ struct CSVエクスポーターTest {
     @Test func レース行に払戻合計が含まれる() {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 1000, payoutAmount: 3200); ctx.insert(bet)
+        let bet = Bet(race: race, payoutAmount: 3200); ctx.insert(bet)
+        let sel = BetSelection(bet: bet, selection: "1", unitPrice: 1000, combinationCount: 1); ctx.insert(sel)
+        bet.selections = [sel]
         race.bets = [bet]
         let output = CSVExporter.export(races: [race])
         #expect(output.contains(",3200,"))
@@ -95,7 +99,9 @@ struct CSVエクスポーターTest {
     @Test func レース行に収支が含まれる() {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 1000, payoutAmount: 3000); ctx.insert(bet)
+        let bet = Bet(race: race, payoutAmount: 3000); ctx.insert(bet)
+        let sel = BetSelection(bet: bet, selection: "1", unitPrice: 1000, combinationCount: 1); ctx.insert(sel)
+        bet.selections = [sel]
         race.bets = [bet]
         let output = CSVExporter.export(races: [race])
         #expect(output.contains(",2000"))
@@ -135,7 +141,9 @@ struct CSVエクスポーターTest {
     @Test func 馬券行に購入額と払戻額が含まれる() {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 500, payoutAmount: 1200); ctx.insert(bet)
+        let bet = Bet(race: race, payoutAmount: 1200); ctx.insert(bet)
+        let sel = BetSelection(bet: bet, selection: "1", unitPrice: 500, combinationCount: 1); ctx.insert(sel)
+        bet.selections = [sel]
         race.bets = [bet]
         let output = CSVExporter.export(races: [race])
         #expect(output.contains(",500,"))
@@ -145,7 +153,7 @@ struct CSVエクスポーターTest {
     @Test func 買い目行に券種と買い目が含まれる() {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 100); ctx.insert(bet)
+        let bet = Bet(race: race); ctx.insert(bet)
         let sel = BetSelection(bet: bet, ticketTypeName: "単勝", selection: "1", unitPrice: 100, combinationCount: 1)
         ctx.insert(sel)
         bet.selections = [sel]
@@ -183,8 +191,12 @@ struct CSVエクスポーターTest {
     @Test func `馬券が sortIndex 昇順で出力される`() {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet1 = Bet(race: race, purchaseAmount: 100, sortIndex: 1); ctx.insert(bet1)
-        let bet2 = Bet(race: race, purchaseAmount: 200, sortIndex: 0); ctx.insert(bet2)
+        let bet1 = Bet(race: race, sortIndex: 1); ctx.insert(bet1)
+        let sel1 = BetSelection(bet: bet1, selection: "1", unitPrice: 100, combinationCount: 1); ctx.insert(sel1)
+        bet1.selections = [sel1]
+        let bet2 = Bet(race: race, sortIndex: 0); ctx.insert(bet2)
+        let sel2 = BetSelection(bet: bet2, selection: "2", unitPrice: 200, combinationCount: 1); ctx.insert(sel2)
+        bet2.selections = [sel2]
         race.bets = [bet1, bet2]
         let output = CSVExporter.export(races: [race])
         let idx1 = output.range(of: ",100,")
@@ -236,10 +248,10 @@ struct CSVエクスポーターTest {
             memo: "テストメモ",
         )
         exportCtx.insert(race)
-        let entry = RaceEntry(race: race, horseNumber: 5, horseName: "テスト馬", predictionMark: "◎")
+        let entry = RaceEntry(race: race, horseNumber: 5, horseName: "テスト馬", predictionMark: "◎", finishPosition: 1)
         exportCtx.insert(entry)
         race.entries = [entry]
-        let bet = Bet(race: race, purchaseAmount: 300, payoutAmount: 800)
+        let bet = Bet(race: race, payoutAmount: 800)
         exportCtx.insert(bet)
         let betSelection = BetSelection(
             bet: bet, ticketTypeName: "馬連", selection: "1,2,3[BOX]",
@@ -275,6 +287,8 @@ struct CSVエクスポーターTest {
         #expect(entries.count == 1)
         #expect(entries.first?.horseName == "テスト馬")
         #expect(entries.first?.predictionMark == "◎")
+        #expect(entries.first?.finishPosition == 1)
+        #expect(restored.firstPlaceHorseNumber == 5)
 
         let bets = try importCtx.fetch(FetchDescriptor<Bet>())
         #expect(bets.count == 1)
@@ -316,8 +330,8 @@ struct CSVエクスポーターTest {
     @Test func 複数の馬券と買い目を持つレースが全てエクスポートされる() {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet1 = Bet(race: race, purchaseAmount: 100, sortIndex: 0); ctx.insert(bet1)
-        let bet2 = Bet(race: race, purchaseAmount: 200, sortIndex: 1); ctx.insert(bet2)
+        let bet1 = Bet(race: race, sortIndex: 0); ctx.insert(bet1)
+        let bet2 = Bet(race: race, sortIndex: 1); ctx.insert(bet2)
         let sel1 = BetSelection(bet: bet1, ticketTypeName: "単勝", selection: "1", unitPrice: 100,
                                 combinationCount: 1, sortIndex: 0)
         let sel2 = BetSelection(bet: bet2, ticketTypeName: "馬連", selection: "1-2", unitPrice: 200,
@@ -333,7 +347,7 @@ struct CSVエクスポーターTest {
     @Test func 複数の買い目を持つ馬券のzipエクスポートとインポートで全件が復元される() throws {
         let ctx = container.mainContext
         let race = Race(raceNumber: 1); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 700, payoutAmount: 0); ctx.insert(bet)
+        let bet = Bet(race: race, payoutAmount: 0); ctx.insert(bet)
         let sel1 = BetSelection(bet: bet, ticketTypeName: "馬連", selection: "1-2", unitPrice: 100,
                                 combinationCount: 1, sortIndex: 0)
         let sel2 = BetSelection(bet: bet, ticketTypeName: "ワイド", selection: "1-3", unitPrice: 200,

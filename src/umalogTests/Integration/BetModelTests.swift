@@ -19,13 +19,29 @@ struct 馬券モデルTest {
         container = try ModelContainer(for: schema, configurations: [config])
     }
 
-    // MARK: - balance
+    // MARK: - purchaseAmount / balance
 
     @Test(arguments: [(1000, 2500, 1500), (1000, 0, -1000), (800, 800, 0)])
     func 馬券の収支が払戻額から購入額を引いた値になる(purchase: Int, payout: Int, balance: Int) {
-        let bet = Bet(purchaseAmount: purchase, payoutAmount: payout)
-        container.mainContext.insert(bet)
+        let ctx = container.mainContext
+        let bet = Bet(payoutAmount: payout); ctx.insert(bet)
+        ctx.insert(BetSelection(bet: bet, selection: "1", unitPrice: purchase, combinationCount: 1))
+        #expect(bet.purchaseAmount == purchase)
         #expect(bet.balance == balance)
+    }
+
+    @Test func 馬券の購入額は配下の買い目の購入額合計から導出される() {
+        let ctx = container.mainContext
+        let bet = Bet(payoutAmount: 0); ctx.insert(bet)
+        ctx.insert(BetSelection(bet: bet, selection: "1,2,3[BOX]", unitPrice: 100, combinationCount: 3, sortIndex: 0))
+        ctx.insert(BetSelection(bet: bet, selection: "1", unitPrice: 500, combinationCount: 1, sortIndex: 1))
+        #expect(bet.purchaseAmount == 800)
+    }
+
+    @Test func 買い目を持たない旧形式の馬券は互換フィールドから購入額を導出する() {
+        let bet = Bet(ticketTypeName: "三連複", selection: "1,2,3,4[BOX]", unitPrice: 200)
+        container.mainContext.insert(bet)
+        #expect(bet.purchaseAmount == 800)
     }
 
     // MARK: - displayTicketTypeName
