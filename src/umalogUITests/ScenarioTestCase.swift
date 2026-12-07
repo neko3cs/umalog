@@ -223,10 +223,17 @@ class UIテストケース: XCTestCase {
     /// - Parameter name: 項目の名前。
     func tapMenuItem(_ name: String) {
         let items = app.buttons.matching(identifier: name)
-        let hittable = NSPredicate { _, _ in items.allElementsBoundByIndex.contains(where: \.isHittable) }
-        let appeared = XCTNSPredicateExpectation(predicate: hittable, object: nil)
+        let ready = NSPredicate { _, _ in
+            items.allElementsBoundByIndex.contains { $0.exists && !$0.frame.isEmpty && $0.isHittable }
+        }
+        let appeared = XCTNSPredicateExpectation(predicate: ready, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [appeared], timeout: 5), .completed, "\(name) をタップできない")
-        items.allElementsBoundByIndex.first(where: \.isHittable)?.tap()
+        guard let target = items.allElementsBoundByIndex.first(where: { $0.exists && !$0.frame.isEmpty && $0.isHittable }) else {
+            XCTFail("\(name) が見つからない")
+            return
+        }
+        // UIMenu 内のボタンは要素への直接 tap() が "Activation point invalid" で失敗することがあるため、中央座標をタップする
+        target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     /// 出走馬が未登録の買い目入力シートで、買い目を文字で入力する。
