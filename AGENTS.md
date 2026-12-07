@@ -27,11 +27,18 @@ iCloud sync (not yet built): default OFF, the user's private iCloud only.
 macOS local commands are defined in [Makefile](Makefile). The order, acceptance criteria, and rerun rules are in [docs/tests.md](docs/tests.md#実行順序と再実行).
 
 ```bash
-make quality                       # Format check, strict lint, unit tests with coverage, then UI tests
-make format                        # Apply SwiftFormat
-make quality EXTRA="asan tsan audit"  # Include only the conditional checks that apply
-make                               # List individual targets
+make quality              # Run the full local gate
+make build                # Build for the Simulator during development
+make format               # Apply SwiftFormat fixes
+make format-check         # Check formatting
+make lint                 # Run SwiftLint in strict mode
+make test-unit            # Run all unit tests and enforce the 85% coverage gate
+make test-ui              # Run all UI tests with five workers
+make quality EXTRA=asan   # Run the full gate, then Address Sanitizer
+make help                 # List the available targets
 ```
+
+After a fix, rerun the earliest affected stage and all following stages in order. Select applicable checks with `EXTRA`, for example `make quality EXTRA="asan tsan audit"` when all three apply. Use `make asan`, `make tsan`, or `make audit` to rerun an individual conditional check after the regular tests have passed.
 
 The test targets boot the iPhone 18 Pro / iOS 27.0 Simulator and save separate results under `build/quality/`. Use the same destination for focused Xcode commands. For a new UI test, use the required five iterations. For a failing UI test, rerun the selected test with `-collect-test-diagnostics on-failure` and inspect its xcresult before retrying. If a sanitizer run stalls, follow the [running tests notes](#running-tests) and inspect the test log before retrying. After the automated dependency audit, review release notes and GitHub Security Advisories as required by the test plan.
 
