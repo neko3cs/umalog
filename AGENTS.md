@@ -24,105 +24,25 @@ iCloud sync (not yet built): default OFF, the user's private iCloud only.
 
 ## Commands
 
-Run them in the order, with the pass/rerun rules, that `docs/tests.md` (品質ゲートと基準) defines. Use the `iPhone 18 Pro` / `OS=27.0` destination everywhere, matching `IPHONEOS_DEPLOYMENT_TARGET = 27.0` (owner's choice, 2026-09-27); the `18.6` and `26.5` runtimes on this machine are below the deployment target. Generic test guides default to `iPhone 16,OS=latest` — `iPhone 16` exists only under `18.6`, so don't copy that destination.
+macOS local commands are defined in [Makefile](Makefile). The order, acceptance criteria, and rerun rules are in [docs/tests.md](docs/tests.md#実行順序と再実行).
 
 ```bash
-# Format
-swiftformat src/umalog src/umalogTests src/umalogUITests --swiftversion 6.2
-
-# Lint
-swiftlint lint --config .swiftlint.yml
-
-# Unit tests
-xcodebuild test -project src/umalog.xcodeproj -scheme umalog \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0' \
-  -only-testing:umalogTests \
-  -enableCodeCoverage YES -resultBundlePath src/TestResults.xcresult
-
-# UI tests
-xcodebuild test -project src/umalog.xcodeproj -scheme umalog \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0' \
-  -only-testing:umalogUITests \
-  -parallel-testing-worker-count 5
-# Diagnostics are off in umalog.xctestplan. On a failure, rerun just that test
-# (-only-testing:umalogUITests/<Class>/<test>()) with -collect-test-diagnostics
-# on-failure — the flag overrides the test plan — to get simulator logs and crash reports.
-
-# Coverage
-xcrun xccov view --report --only-targets src/TestResults.xcresult
-# umalog.xctestplan has "codeCoverage": false, so without -enableCodeCoverage YES
-# on the unit-test run this reports "No coverage data".
-# --only-targets takes no argument; `--only-targets umalogTests` fails with
-# "unrecognized file format". Line coverage only — xccov has no branch coverage.
-
-# Coverage gate — ≥ 85% line coverage of umalog.app excluding Views/, measured
-# from umalogTests alone (owner decision; docs/tests.md). UI tests are not
-# measured, so don't merge their xcresult. The rate is summed lines over the
-# non-Views files, not an average of per-file rates — the same jq as CI.
-xcrun xccov view --report --json src/TestResults.xcresult | jq -r '
-  [.targets[] | select(.name == "umalog.app")][0]
-  | [.files[] | select(.path | test("/src/umalog/Views/") | not)]
-  | (map(.coveredLines) | add) as $c | (map(.executableLines) | add) as $e
-  | "\($c)/\($e) = \($c / $e * 100)%"'
-
-# Mutation tests — skip; Muter crashes (SIGBUS exit 138) on Xcode 26 and, per the
-# owner, doesn't support current Xcode (not re-run on 27.1).
-# PBT — skip; SwiftCheck isn't adopted until it supports the current Swift
-# (owner decision 2026-10-31). Don't add it as a dependency during a quality gate.
-# CodeQL — skip; it supports Swift 5.4–6.3 and this project needs Swift 6.4
-# (Xcode 27.1, iOS 27 SDK; checked 2026-10-31). Tracing still fails with Rosetta 2
-# installed (SwiftPM's sandbox-exec "Bad CPU type", then clang spawn ENOENT).
-# Re-run once CodeQL supports Swift 6.4.
+make quality              # Run the full local gate
+make build                # Build for the Simulator during development
+make format               # Apply SwiftFormat fixes
+make format-check         # Check formatting
+make lint                 # Run SwiftLint in strict mode
+make test-unit            # Run all unit tests and enforce the 85% coverage gate
+make test-ui              # Run all UI tests with five workers
+make quality EXTRA=asan   # Run the full gate, then Address Sanitizer
+make help                 # List the available targets
 ```
 
-### Sanitizers (ASan / TSan)
+After a fix, rerun the earliest affected stage and all following stages in order. Select applicable checks with `EXTRA`, for example `make quality EXTRA="asan tsan audit"` when all three apply. Use `make asan`, `make tsan`, or `make audit` to rerun an individual conditional check after the regular tests have passed.
 
-Run each sanitizer as its own build with its own `-derivedDataPath` and `-resultBundlePath` — never both in one run (the two runtimes can't be combined, and a shared DerivedData can reuse the other sanitizer's binaries). `build/` is gitignored; `mkdir -p build` first. Before rerunning, inspect any failures and `rm -rf` the previous `build/asan.xcresult` (or `build/tsan.xcresult`) — `-resultBundlePath` fails if the bundle already exists. Run unit tests only; record the exit code before reading anything else.
+The test targets boot the iPhone 18 Pro / iOS 27.0 Simulator and save separate results under `build/quality/`. Use the same destination for focused Xcode commands. For a new UI test, use the required five iterations. For a failing UI test, rerun the selected test with `-collect-test-diagnostics on-failure` and inspect its xcresult before retrying. If a sanitizer run stalls, follow the [running tests notes](#running-tests) and inspect the test log before retrying. After the automated dependency audit, review release notes and GitHub Security Advisories as required by the test plan.
 
-```bash
-xcodebuild test -project src/umalog.xcodeproj -scheme umalog \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0' \
-  -only-testing:umalogTests \
-  -enableAddressSanitizer YES -enableThreadSanitizer NO \
-  -derivedDataPath build/asan-derived -resultBundlePath build/asan.xcresult \
-  > build/asan.log 2>&1; echo "asan exit=$?"
-# TSan: same command with -enableAddressSanitizer NO -enableThreadSanitizer YES,
-# build/tsan-derived, build/tsan.xcresult, build/tsan.log.
-
-# 1. Instrumentation — the runtime links into umalog.debug.dylib, not the `umalog` stub.
-otool -L build/asan-derived/Build/Products/Debug-iphonesimulator/umalog.app/umalog.debug.dylib \
-  | grep clang_rt.asan    # TSan: grep clang_rt.tsan in the tsan-derived build
-# 2. Test count, failures, runtime issues — totalTestCount must be > 0 and
-#    runtimeWarnings empty, even when the exit code is 0.
-xcrun xcresulttool get test-results summary --path build/asan.xcresult \
-  | jq '{result, totalTestCount, failedTests, skippedTests, runtimeWarnings}'
-# 3. Raw log — sanitizer reports also land here.
-grep -nE 'AddressSanitizer|ThreadSanitizer|SUMMARY:' build/asan.log
-```
-
-A sanitizer run is slower than a normal one — if it stalls at 0% CPU, apply the "Running tests" notes below (boot the simulator first, judge by the `** TEST … **` line).
-
-### SwiftPM dependency audit
-
-The only lockfile the build uses is `src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (format v3, top-level `pins`). Confirm no other one has appeared before auditing: `find . -name Package.resolved -not -path './.git/*' -not -path './build/*'`. `osv-scanner` is installed with Homebrew (2.7.1 checked 2026-11-30; `brew install osv-scanner` if missing) and needs network access to `api.osv.dev`. `mkdir -p build` first.
-
-```bash
-osv-scanner --version
-osv-scanner scan source --x-plugins=swift/packageresolved \
-  --lockfile=src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
-  --all-packages --format=json --output-file=build/swiftpm-audit.json \
-  2> build/swiftpm-audit.log; echo "audit exit=$?"
-# Exit codes: 0 none found, 1 vulnerabilities found, 127 general error,
-# 128 no packages extracted. Any other non-zero: read the log.
-
-# Match extracted packages against pins — both lists must have the same count
-# and every pin's location/version must appear (osv drops the scheme and .git).
-jq -r '.results[].packages[] | "\(.package.name) \(.package.version) vulns=\(.vulnerabilities | length)"' build/swiftpm-audit.json
-jq -r '.pins[] | "\(.location) \(.state.version // "NO-VERSION")"' \
-  src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-```
-
-A pin with `NO-VERSION` (branch- or revision-only) can't be matched by version — treat it as unverified, not as clean. Exit code 0 with a pin missing from the output is not a pass. The release-notes / GitHub Security Advisories check in `docs/tests.md` still applies on top of this.
+Mutation testing, property-based testing, and CodeQL are excluded under [the test plan](docs/tests.md#品質ゲートと基準). Recheck CodeQL when it supports the project's Swift version.
 
 ### GitHub Actions
 
