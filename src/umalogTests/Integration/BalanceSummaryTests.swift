@@ -41,7 +41,10 @@ struct 収支集計Test {
     private func race(on date: Date, purchase: Int, payout: Int) -> Race {
         let ctx = container.mainContext
         let race = Race(date: date); ctx.insert(race)
-        ctx.insert(Bet(race: race, purchaseAmount: purchase, payoutAmount: payout))
+        let bet = Bet(race: race, payoutAmount: payout); ctx.insert(bet)
+        if purchase > 0 {
+            ctx.insert(BetSelection(bet: bet, selection: "1", unitPrice: purchase, combinationCount: 1))
+        }
         return race
     }
 
@@ -123,5 +126,51 @@ struct 収支集計Test {
         let summary = try BalanceSummary(races: allRaces, in: calc.interval(for: .monthly, date: date(2026, 6, 1)))
 
         #expect(summary.racesByDateDescending.map(ObjectIdentifier.init) == [newer, middle, older].map(ObjectIdentifier.init))
+    }
+
+    @Test func `翌日 0 時ちょうどの開催日を持つレースは前日や前月や前年や前期間に含まれない`() throws {
+        // 日付のみで生成されたレコード（00:00:00 ちょうど）を模擬
+        race(on: date(2026, 6, 1, hour: 0), purchase: 1000, payout: 2000)
+        race(on: date(2026, 7, 1, hour: 0), purchase: 2000, payout: 0)
+        race(on: date(2027, 1, 1, hour: 0), purchase: 3000, payout: 0)
+
+        let may31 = try BalanceSummary(races: allRaces, in: calc.interval(for: .daily, date: date(2026, 5, 31)))
+        let jun01 = try BalanceSummary(races: allRaces, in: calc.interval(for: .daily, date: date(2026, 6, 1)))
+        let june = try BalanceSummary(races: allRaces, in: calc.interval(for: .monthly, date: date(2026, 6, 15)))
+        let year2026 = try BalanceSummary(races: allRaces, in: calc.interval(for: .yearly, date: date(2026, 6, 15)))
+        let range = try BalanceSummary(
+            races: allRaces,
+            in: calc.rangeInterval(from: date(2026, 6, 1), to: date(2026, 6, 30)),
+        )
+
+        #expect(may31.races.isEmpty)
+        #expect(jun01.races.count == 1)
+        #expect(jun01.totalPurchase == 1000)
+        #expect(june.races.count == 1)
+        #expect(june.totalPurchase == 1000)
+        #expect(year2026.races.count == 2)
+        #expect(year2026.totalPurchase == 3000)
+        #expect(range.races.count == 1)
+        #expect(range.totalPurchase == 1000)
+    }
+
+    @Test func 異なるタイムゾーンの日境界で集計期間に振り分けられる() throws {
+        var london = Calendar(identifier: .gregorian)
+        london.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        let londonCalc = BalanceSummaryPeriodCalc(calendar: london)
+        let londonDate = try #require(london.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 17)))
+        race(on: londonDate, purchase: 500, payout: 1000)
+
+        let oct31 = try BalanceSummary(
+            races: allRaces,
+            in: londonCalc.interval(for: .daily, date: #require(london.date(from: DateComponents(year: 2026, month: 10, day: 31, hour: 12)))),
+        )
+        let nov01 = try BalanceSummary(
+            races: allRaces,
+            in: londonCalc.interval(for: .daily, date: #require(london.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12)))),
+        )
+
+        #expect(oct31.totalPurchase == 500)
+        #expect(nov01.races.isEmpty)
     }
 }

@@ -21,17 +21,15 @@ enum SummaryPeriod: String, CaseIterable {
 
 // MARK: - Period Calculator
 
-/// 収支集計の期間計算ロジック。日本時間（ja_JP / Asia/Tokyo）の暦で計算する。
+/// 収支集計の期間計算ロジック。既定では端末のカレンダー（`Calendar.current`）の日境界で計算する。
 struct BalanceSummaryPeriodCalc {
-    /// 期間計算に使うカレンダー（グレゴリオ暦・日本時間）。
+    /// 期間計算に使うカレンダー。
     let calendar: Calendar
 
-    /// 日本時間のカレンダーを構築する。
-    init() {
-        var cal = Calendar(identifier: .gregorian)
-        cal.locale = Locale(identifier: "ja_JP")
-        cal.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
-        calendar = cal
+    /// 期間計算ロジックを構築する。
+    /// - Parameter calendar: 期間計算に使うカレンダー。既定値は `Calendar.current`。
+    init(calendar: Calendar = .current) {
+        self.calendar = calendar
     }
 
     /// 指定日を含む集計期間を返す。
@@ -59,15 +57,17 @@ struct BalanceSummaryPeriodCalc {
         period == .range ? rangeInterval(from: from, to: to) : interval(for: period, date: date)
     }
 
-    /// 開始日から終了日まで（両端の日を含む）の集計期間を返す。
+    /// 開始日から終了日まで（両端の日を含む）の集計期間を半開区間 `[start, end)` として返す。
     /// - Parameters:
     ///   - from: 開始日。
     ///   - to: 終了日。
     /// - Returns: 集計期間。開始日が終了日より後の場合は nil。
     func rangeInterval(from: Date, to: Date) -> DateInterval? {
-        guard from <= to else { return nil }
         let start = calendar.startOfDay(for: from)
-        let end = calendar.startOfDay(for: to).addingTimeInterval(86400)
+        let endDay = calendar.startOfDay(for: to)
+        guard start <= endDay,
+              let end = calendar.date(byAdding: .day, value: 1, to: endDay)
+        else { return nil }
         return DateInterval(start: start, end: end)
     }
 
@@ -94,8 +94,7 @@ struct BalanceSummaryPeriodCalc {
     ///   - date: 基準日。
     /// - Returns: タイトル文字列。期間モードの場合は空文字。
     func title(for period: SummaryPeriod, date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ja_JP")
+        let formatter = makeFormatter()
         switch period {
         case .daily: formatter.dateFormat = "yyyy年M月d日"
         case .monthly: formatter.dateFormat = "yyyy年M月"
@@ -111,18 +110,36 @@ struct BalanceSummaryPeriodCalc {
     ///   - to: 終了日。
     /// - Returns: タイトル文字列。開始日が終了日より後の場合はエラーメッセージ。
     func rangeTitle(from: Date, to: Date) -> String {
-        guard from <= to else { return "期間を正しく設定してください" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ja_JP")
+        let start = calendar.startOfDay(for: from)
+        let end = calendar.startOfDay(for: to)
+        guard start <= end else { return "期間を正しく設定してください" }
+        let formatter = makeFormatter()
         formatter.dateFormat = "yyyy年M月d日"
         let fromStr = formatter.string(from: from)
         let toStr = formatter.string(from: to)
-        let days = calendar.dateComponents(
-            [.day],
-            from: calendar.startOfDay(for: from),
-            to: calendar.startOfDay(for: to),
-        ).day.map { $0 + 1 } ?? 1
+        let days = calendar.dateComponents([.day], from: start, to: end).day.map { $0 + 1 } ?? 1
         return "\(fromStr) 〜 \(toStr) (\(days)日間)"
+    }
+
+    /// 年ピッカーで選択可能な年の範囲を返す。グレゴリオ暦では 2000〜2050 年を基本とし、他の暦法でも基準日の年を含む範囲を返す。
+    /// - Parameter date: 基準日。
+    /// - Returns: 選択可能な年の閉区間。
+    func yearRange(around date: Date) -> ClosedRange<Int> {
+        let current = year(from: date)
+        if calendar.identifier == .gregorian {
+            return min(2000, current) ... max(2050, current)
+        }
+        return max(1, current - 20) ... (current + 20)
+    }
+
+    /// このカレンダーの暦法とタイムゾーンを設定した日本語フォーマッターを作る。
+    /// - Returns: 設定済みの `DateFormatter`。
+    private func makeFormatter() -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "ja_JP")
+        return formatter
     }
 
     /// 日付から年を取り出す。
@@ -193,7 +210,8 @@ struct BalanceSummary {
             self.races = []
             return
         }
-        self.races = races.filter { interval.contains($0.date) }
+        // DateInterval.contains は閉区間 [start, end] なので、翌日 0:00 ちょうどのレースが前期間に二重計上されないよう半開区間 [start, end) で判定する
+        self.races = races.filter { $0.date >= interval.start && $0.date < interval.end }
     }
 
     /// 集計対象の購入額合計。

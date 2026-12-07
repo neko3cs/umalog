@@ -50,7 +50,7 @@ struct ZIP取り込みの失敗Test {
         let race = Race(raceNumber: 1, raceName: "既存レース")
         context.insert(race)
         context.insert(RaceEntry(race: race, horseNumber: 3, horseName: "既存の馬"))
-        let bet = Bet(race: race, purchaseAmount: 300, payoutAmount: 0, sortIndex: 0)
+        let bet = Bet(race: race, payoutAmount: 0, sortIndex: 0)
         context.insert(bet)
         context.insert(BetSelection(
             bet: bet, ticketTypeName: "複勝", selection: "3", unitPrice: 300, combinationCount: 1, sortIndex: 0,

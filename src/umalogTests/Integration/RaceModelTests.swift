@@ -28,8 +28,11 @@ struct レースモデルTest {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
         race.bets = amounts.map { amount in
-            let bet = Bet(race: race, purchaseAmount: amount.purchase, payoutAmount: amount.payout)
+            let bet = Bet(race: race, payoutAmount: amount.payout)
             ctx.insert(bet)
+            if amount.purchase > 0 {
+                ctx.insert(BetSelection(bet: bet, selection: "1", unitPrice: amount.purchase, combinationCount: 1))
+            }
             return bet
         }
         return race
@@ -87,11 +90,36 @@ struct レースモデルTest {
         #expect(race.finishPosition(forHorseNumber: horseNumber) == nil)
     }
 
-    @Test(arguments: [(5, 1), (3, 2), (8, 3), (1, nil), (0, nil)] as [(Int, Int?)])
-    func `着順が入力済みのレースでは 3 着以内の馬番だけに着順が付く`(horseNumber: Int, position: Int?) {
-        let race = Race(firstPlaceHorseNumber: 5, secondPlaceHorseNumber: 3, thirdPlaceHorseNumber: 8)
-        container.mainContext.insert(race)
+    @Test(arguments: [(5, 1), (3, 2), (8, 3), (4, 4), (1, nil), (0, nil)] as [(Int, Int?)])
+    func 出走馬の着順からレースの着順と馬番が導出される(horseNumber: Int, position: Int?) {
+        let ctx = container.mainContext
+        let race = Race(); ctx.insert(race)
+        ctx.insert(RaceEntry(race: race, horseNumber: 5, horseName: "A", finishPosition: 1))
+        ctx.insert(RaceEntry(race: race, horseNumber: 3, horseName: "B", finishPosition: 2))
+        ctx.insert(RaceEntry(race: race, horseNumber: 8, horseName: "C", finishPosition: 3))
+        ctx.insert(RaceEntry(race: race, horseNumber: 4, horseName: "D", finishPosition: 4))
+        ctx.insert(RaceEntry(race: race, horseNumber: 1, horseName: "E"))
+        #expect(race.firstPlaceHorseNumber == 5)
+        #expect(race.secondPlaceHorseNumber == 3)
+        #expect(race.thirdPlaceHorseNumber == 8)
         #expect(race.finishPosition(forHorseNumber: horseNumber) == position)
+    }
+
+    @Test func 着順の馬番を付け替えると元の馬の着順が解除される() {
+        let ctx = container.mainContext
+        let race = Race(); ctx.insert(race)
+        let horse1 = RaceEntry(race: race, horseNumber: 1, horseName: "A", finishPosition: 1)
+        let horse2 = RaceEntry(race: race, horseNumber: 2, horseName: "B")
+        ctx.insert(horse1); ctx.insert(horse2)
+
+        race.setFinishHorseNumber(2, forPosition: 1)
+        #expect(horse1.finishPosition == nil)
+        #expect(horse2.finishPosition == 1)
+        #expect(race.firstPlaceHorseNumber == 2)
+
+        race.setFinishHorseNumber(0, forPosition: 1)
+        #expect(horse2.finishPosition == nil)
+        #expect(race.firstPlaceHorseNumber == 0)
     }
 
     // MARK: - レースと馬券の関連
@@ -99,7 +127,8 @@ struct レースモデルTest {
     @Test func `馬券を挿入するとレースの馬券一覧に加わり収支に反映される`() throws {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        ctx.insert(Bet(race: race, purchaseAmount: 1000, payoutAmount: 3000))
+        let bet = Bet(race: race, payoutAmount: 3000); ctx.insert(bet)
+        ctx.insert(BetSelection(bet: bet, selection: "1", unitPrice: 1000, combinationCount: 1))
         try ctx.save()
         #expect(race.bets?.count == 1)
         #expect(race.balance == 2000)
@@ -108,8 +137,8 @@ struct レースモデルTest {
     @Test func レースを削除すると紐づく馬券と買い目も削除される() throws {
         let ctx = container.mainContext
         let race = Race(); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 1000); ctx.insert(bet)
-        ctx.insert(BetSelection(bet: bet, selection: "1"))
+        let bet = Bet(race: race); ctx.insert(bet)
+        ctx.insert(BetSelection(bet: bet, selection: "1", unitPrice: 1000))
         try ctx.save()
         ctx.delete(race)
         try ctx.save()

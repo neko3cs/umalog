@@ -43,7 +43,7 @@ struct 削除取り消し用スナップショットTest {
         let ticketType = TicketType(name: "馬連")
         context.insert(ticketType)
         let bet = Bet(ticketType: ticketType, ticketTypeName: "馬連", selection: "1-2",
-                      unitPrice: 100, purchaseAmount: 300, payoutAmount: 1200, sortIndex: 4)
+                      unitPrice: 100, payoutAmount: 1200, sortIndex: 4)
         context.insert(bet)
         context.insert(BetSelection(bet: bet, ticketType: ticketType, ticketTypeName: "馬連",
                                     selection: "1,2,3[BOX]", unitPrice: 100, combinationCount: 3, sortIndex: 0))
@@ -55,7 +55,6 @@ struct 削除取り消し用スナップショットTest {
         #expect(snap.ticketTypeName == "馬連")
         #expect(snap.selection == "1-2")
         #expect(snap.unitPrice == 100)
-        #expect(snap.purchaseAmount == 300)
         #expect(snap.payoutAmount == 1200)
         #expect(snap.sortIndex == 4)
         let sel = try #require(snap.selections.first)
@@ -69,7 +68,7 @@ struct 削除取り消し用スナップショットTest {
     }
 
     @Test func 券種のない旧形式の馬券のスナップショットは券種の識別子がnilで買い目が空になる() {
-        let bet = Bet(ticketTypeName: "旧券種", selection: "1-2", purchaseAmount: 100)
+        let bet = Bet(ticketTypeName: "旧券種", selection: "1-2")
         container.mainContext.insert(bet)
 
         let snap = BetSnapshot(from: bet)
@@ -117,7 +116,7 @@ struct 削除取り消し用スナップショットTest {
         context.insert(umaren)
         context.insert(wide)
         let bet = Bet(race: race, ticketType: umaren, ticketTypeName: "馬連", selection: "1-2",
-                      unitPrice: 100, purchaseAmount: 400, payoutAmount: 1200, sortIndex: 4)
+                      unitPrice: 100, payoutAmount: 1200, sortIndex: 4)
         context.insert(bet)
         context.insert(BetSelection(bet: bet, ticketType: umaren, ticketTypeName: "馬連",
                                     selection: "1,2,3[BOX]", unitPrice: 100, combinationCount: 3, sortIndex: 0))
@@ -158,7 +157,7 @@ struct 削除取り消し用スナップショットTest {
         let ticketType = TicketType(name: "馬連")
         context.insert(race)
         context.insert(ticketType)
-        let bet = Bet(race: race, ticketType: ticketType, ticketTypeName: "馬連", selection: "1-2", purchaseAmount: 100)
+        let bet = Bet(race: race, ticketType: ticketType, ticketTypeName: "馬連", selection: "1-2")
         context.insert(bet)
         context.insert(BetSelection(bet: bet, ticketType: ticketType, ticketTypeName: "馬連", selection: "1-2"))
         try context.save()
@@ -187,12 +186,14 @@ struct 削除取り消し用スナップショットTest {
         let race = Race(
             date: date, venue: venue, raceNumber: 11, raceName: "テストステークス", distance: 2400,
             trackType: "dirt", trackCondition: "重", category: "local", grade: "G1", memo: "メモ",
-            firstPlaceHorseNumber: 5, secondPlaceHorseNumber: 2, thirdPlaceHorseNumber: 8, sortIndex: 3,
+            sortIndex: 3,
         )
         context.insert(race)
-        context.insert(RaceEntry(race: race, horseNumber: 5, horseName: "テスト馬"))
+        context.insert(RaceEntry(race: race, horseNumber: 5, horseName: "テスト馬", finishPosition: 1))
+        context.insert(RaceEntry(race: race, horseNumber: 2, horseName: "二着馬", finishPosition: 2))
+        context.insert(RaceEntry(race: race, horseNumber: 8, horseName: "三着馬", finishPosition: 3))
         let bet = Bet(race: race, ticketType: ticketType, ticketTypeName: "単勝", selection: "5",
-                      purchaseAmount: 100, payoutAmount: 350)
+                      payoutAmount: 350)
         context.insert(bet)
         context.insert(BetSelection(bet: bet, ticketType: ticketType, ticketTypeName: "単勝", selection: "5"))
         try context.save()
@@ -221,7 +222,7 @@ struct 削除取り消し用スナップショットTest {
         #expect(restored.secondPlaceHorseNumber == 2)
         #expect(restored.thirdPlaceHorseNumber == 8)
         #expect(restored.sortIndex == 3)
-        #expect(restored.entries?.map(\.horseName) == ["テスト馬"])
+        #expect(Set(restored.entries?.map(\.horseName) ?? []) == ["テスト馬", "二着馬", "三着馬"])
         let restoredBet = try #require(restored.bets?.first)
         #expect(restored.bets?.count == 1)
         #expect(restoredBet.ticketType?.persistentModelID == ticketType.persistentModelID)

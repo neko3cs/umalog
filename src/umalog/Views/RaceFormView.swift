@@ -29,6 +29,11 @@ struct RaceFormView: View {
         race != nil
     }
 
+    /// 編集対象レースの出走馬（馬番昇順）。新規追加時は空。
+    private var sortedEntries: [RaceEntry] {
+        (race?.entries ?? []).sorted { $0.horseNumber < $1.horseNumber }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -91,6 +96,22 @@ struct RaceFormView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                }
+
+                if isEditing {
+                    Section("着順") {
+                        if sortedEntries.isEmpty {
+                            Text("出走馬を登録すると着順を選択できます")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            FinishPositionPicker(label: "1着", selection: $input.firstPlaceHorseNumber, entries: sortedEntries)
+                                .accessibilityIdentifier("race-form-first-place-picker")
+                            FinishPositionPicker(label: "2着", selection: $input.secondPlaceHorseNumber, entries: sortedEntries)
+                                .accessibilityIdentifier("race-form-second-place-picker")
+                            FinishPositionPicker(label: "3着", selection: $input.thirdPlaceHorseNumber, entries: sortedEntries)
+                                .accessibilityIdentifier("race-form-third-place-picker")
+                        }
+                    }
                 }
             }
             .navigationTitle(isEditing ? "レースを編集" : "レースを追加")

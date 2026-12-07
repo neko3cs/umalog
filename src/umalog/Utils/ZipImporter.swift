@@ -86,6 +86,37 @@ enum ZipImporter {
         )
     }
 
+    /// `importRaces` が返す復元済みレースの参照マップ群。
+    private struct ImportedRaces {
+        /// レースキー → レース。
+        let raceMap: [String: Race]
+        /// メモファイルのベース名 → レース。
+        let memoNameMap: [String: Race]
+        /// レースキー → 1〜3 着の馬番。
+        let finishPlacesMap: [String: FinishPlaces]
+    }
+
+    /// レースの 1〜3 着の馬番。0 は未確定。
+    private struct FinishPlaces {
+        /// 1 着の馬番。
+        let first: Int
+        /// 2 着の馬番。
+        let second: Int
+        /// 3 着の馬番。
+        let third: Int
+
+        /// 指定した馬番の着順（1〜3）を返す。該当しなければ nil。
+        /// - Parameter horseNumber: 馬番。
+        /// - Returns: 1〜3 着のいずれか、または nil。
+        func position(for horseNumber: Int) -> Int? {
+            guard horseNumber > 0 else { return nil }
+            if first == horseNumber { return 1 }
+            if second == horseNumber { return 2 }
+            if third == horseNumber { return 3 }
+            return nil
+        }
+    }
+
     /// 読み込んだ内容で、既存のレースデータをすべて置き換える。
     /// - Parameters:
     ///   - contents: `readBackup` で読み込んだ内容。
@@ -94,20 +125,20 @@ enum ZipImporter {
         let venues = try context.fetch(FetchDescriptor<Venue>())
         let ticketTypes = try context.fetch(FetchDescriptor<TicketType>())
         try replaceAllRaceData(in: context) {
-            let (raceMap, memoNameMap) = importRaces(contents.raceRows, venues: venues, context: context)
-            importEntries(contents.entriesText, raceMap: raceMap, context: context)
+            let imported = importRaces(contents.raceRows, venues: venues, context: context)
+            importEntries(contents.entriesText, imported: imported, context: context)
             if let betSelectionsText = contents.betSelectionsText {
                 importBetsNewFormat(
                     betsText: contents.betsText, betSelectionsText: betSelectionsText,
-                    raceMap: raceMap, ticketTypes: ticketTypes, context: context,
+                    raceMap: imported.raceMap, ticketTypes: ticketTypes, context: context,
                 )
             } else {
                 importBetsLegacyFormat(
-                    betsText: contents.betsText, raceMap: raceMap, ticketTypes: ticketTypes, context: context,
+                    betsText: contents.betsText, raceMap: imported.raceMap, ticketTypes: ticketTypes, context: context,
                 )
             }
             for (name, memo) in contents.memos {
-                memoNameMap[name]?.memo = memo
+                imported.memoNameMap[name]?.memo = memo
             }
         }
     }
@@ -157,15 +188,16 @@ enum ZipImporter {
     ///   - raceRows: ヘッダー行を含む races.csv の行。`validateRaceRows` で確かめておく。
     ///   - venues: 復元先の競馬場マスター。CSV の競馬場名と同名の競馬場に紐付ける。
     ///   - context: 復元先の ModelContext。
-    /// - Returns: レースキー → レースのマップと、メモファイルのベース名（現行・旧形式の両方）→ レースのマップ。
+    /// - Returns: 復元したレースの参照マップ群。
     private static func importRaces(
         _ raceRows: [[String]],
         venues: [Venue],
         context: ModelContext,
-    ) -> (raceMap: [String: Race], memoNameMap: [String: Race]) {
+    ) -> ImportedRaces {
         var raceMap: [String: Race] = [:]
         // レースの venue が DB に存在しない場合でもメモを復元できるよう、ベース名は CSV 行の競馬場名から組み立てる
         var memoNameMap: [String: Race] = [:]
+        var finishPlacesMap: [String: FinishPlaces] = [:]
         let raceHeader = raceRows.first ?? []
         let hasFinishPlaces = raceHeader.contains("first_place_horse")
         let hasGrade = raceHeader.contains("grade")
@@ -186,13 +218,12 @@ enum ZipImporter {
                 trackCondition: row[6],
                 category: (RaceCategory.allCases.first { $0.shortName == row[7] } ?? .local).rawValue,
                 grade: grade,
-                firstPlaceHorseNumber: firstPlace,
-                secondPlaceHorseNumber: secondPlace,
-                thirdPlaceHorseNumber: thirdPlace,
                 sortIndex: idx,
             )
             context.insert(race)
-            raceMap[key(date: row[0], venue: row[1], raceNumber: row[2])] = race
+            let raceKey = key(date: row[0], venue: row[1], raceNumber: row[2])
+            raceMap[raceKey] = race
+            finishPlacesMap[raceKey] = FinishPlaces(first: firstPlace, second: secondPlace, third: thirdPlace)
             let memoNames = [
                 ZipExporter.memoBaseName(
                     date: race.date, venueName: row[1],
@@ -206,25 +237,33 @@ enum ZipImporter {
                 memoNameMap[name] = race
             }
         }
-        return (raceMap, memoNameMap)
+        return ImportedRaces(raceMap: raceMap, memoNameMap: memoNameMap, finishPlacesMap: finishPlacesMap)
     }
 
     /// entries.csv から出走馬を復元する。対応するレースが無い行は読み飛ばす。
     /// - Parameters:
     ///   - entriesText: entries.csv の内容。
-    ///   - raceMap: レースキー → レースのマップ。
+    ///   - imported: `importRaces` が返したレースの参照マップ群。
     ///   - context: 復元先の ModelContext。
-    private static func importEntries(_ entriesText: String, raceMap: [String: Race], context: ModelContext) {
+    private static func importEntries(
+        _ entriesText: String,
+        imported: ImportedRaces,
+        context: ModelContext,
+    ) {
         for (idx, row) in parseCSV(entriesText).dropFirst().enumerated() {
+            let raceKey = row.count >= 3 ? key(date: row[0], venue: row[1], raceNumber: row[2]) : ""
             guard row.count >= 5,
-                  let race = raceMap[key(date: row[0], venue: row[1], raceNumber: row[2])] else { continue }
+                  let race = imported.raceMap[raceKey] else { continue }
+            let horseNumber = Int(row[3]) ?? 0
+            let finishPosition = imported.finishPlacesMap[raceKey]?.position(for: horseNumber)
             context.insert(RaceEntry(
                 race: race,
-                horseNumber: Int(row[3]) ?? 0,
+                horseNumber: horseNumber,
                 horseName: row[4],
                 jockeyName: row.count > 5 ? row[5] : "",
                 trainerName: row.count > 6 ? row[6] : "",
                 predictionMark: row.count > 7 && !row[7].isEmpty ? row[7] : nil,
+                finishPosition: finishPosition,
                 sortIndex: idx,
             ))
         }
@@ -263,11 +302,9 @@ enum ZipImporter {
             guard row.count >= 5,
                   let race = raceMap[key(date: row[0], venue: row[1], raceNumber: row[2])] else { continue }
             let betSortIndex = Int(row[3]) ?? idx
-            let purchaseAmount = Int(row[4]) ?? 0
             let payoutAmount = row.count > 5 ? Int(row[5]) ?? 0 : 0
             let newBet = Bet(
-                race: race, purchaseAmount: purchaseAmount,
-                payoutAmount: payoutAmount, sortIndex: betSortIndex,
+                race: race, payoutAmount: payoutAmount, sortIndex: betSortIndex,
             )
             context.insert(newBet)
             betMap[betKey(date: row[0], venue: row[1], raceNumber: row[2], betSortIndex: row[3])] = newBet
@@ -313,21 +350,18 @@ enum ZipImporter {
             let selection = row[4]
             let combinationCount = Bet.combinationCount(selection: selection, ticketTypeName: ticketTypeName)
             let unitPrice: Int
-            let purchaseAmount: Int
             let payoutAmount: Int
             if hasUnitPrice {
                 unitPrice = Int(row[5]) ?? 100
-                purchaseAmount = row.count > 7 ? Int(row[7]) ?? 0 : 0
                 payoutAmount = row.count > 8 ? Int(row[8]) ?? 0 : 0
             } else {
-                purchaseAmount = Int(row[5]) ?? 0
+                let purchaseAmount = Int(row[5]) ?? 0
                 payoutAmount = row.count > 6 ? Int(row[6]) ?? 0 : 0
                 unitPrice = combinationCount > 0 ? purchaseAmount / combinationCount : 100
             }
             let newBet = Bet(
                 race: race, ticketTypeName: ticketTypeName, selection: selection,
-                unitPrice: unitPrice, purchaseAmount: purchaseAmount,
-                payoutAmount: payoutAmount, sortIndex: idx,
+                unitPrice: unitPrice, payoutAmount: payoutAmount, sortIndex: idx,
             )
             context.insert(newBet)
             context.insert(BetSelection(
