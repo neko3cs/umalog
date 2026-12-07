@@ -1,6 +1,6 @@
 # テスト計画
 
-この文書は、何をどこまで、どの環境・基準で検証するかを決める。受け入れ基準と非機能目標は [requirements.md](requirements.md)、期待動作は [specification.md](specification.md)、構造上の制約は [architecture.md](architecture.md) を正とし、ここでは重ねて定義しない。テストケースと手順はテストコードを正とし、文書にしない。実行コマンドは [AGENTS.md](../AGENTS.md#commands)、CI の実行可能な定義は [ios-quality.yml](../.github/workflows/ios-quality.yml) を正とする。
+この文書は、何をどこまで、どの環境・基準で検証するかを決める。受け入れ基準と非機能目標は [requirements.md](requirements.md)、期待動作は [specification.md](specification.md)、構造上の制約は [architecture.md](architecture.md) を正とし、ここでは重ねて定義しない。テストケースと手順はテストコードを正とし、文書にしない。[Makefile](../Makefile) にローカルの実行コマンドを定義し、[ios-quality.yml](../.github/workflows/ios-quality.yml) に CI の実行コマンドを定義する。
 
 ## テストスコープ
 
@@ -124,7 +124,12 @@ flowchart LR
 
 ### 実行順序と再実行
 
-ローカルでは、整形（SwiftFormat）→ Lint（SwiftLint）→ ユニットテスト（カバレッジ集計を含む）→ UI テスト →（該当する変更のとき）Sanitizer・依存脆弱性監査、の順に 1 段ずつ実行し、前の段に失敗がないことを確かめてから次へ進む。安い検査で見つかる問題を、時間のかかる UI テストや Sanitizer の前に片づけるため。
+macOS のリポジトリ直下で `make quality` を実行すると、整形チェック → Lint → ビルドを含む全ユニットテストとカバレッジ判定 → 全 UI テストの順に進む。短時間で終わる検査から実行し、各段が成功してから次へ進む。`-j` を指定しても順序は変わらない。SwiftFormat・SwiftLint・jq を PATH に用意し、Xcode 27.1 を使用する。テストのログと結果バンドルは毎回 `build/quality/` 以下の新しいディレクトリに保存する。
+
+- SwiftFormat が差分を検出した場合は `make format` で整形し、差分を確認してから再実行する。
+- 修正が影響する段から確認し直すときは、`make format-check`、`make lint`、`make test-unit`、`make test-ui` を順に個別実行できる。`make test-unit` は毎回カバレッジを計測して判定する。
+- 該当する追加検査は `make quality EXTRA="asan tsan audit"` のように指定する。指定した検査を UI テスト後に ASan → TSan → 依存監査の順で実行する。
+- `audit` には `osv-scanner` と `api.osv.dev` への接続が必要。自動監査の後、対象パッケージのリリースノートと GitHub Security Advisories を確認する。
 
 - 整形による変更には機能の変更を混ぜない。差分のレビューで、整形と意味のある変更を見分けられるようにするため。
 - 失敗を直したら、その修正が影響する段から再実行する。後の段だけを再実行して合格にしない。
