@@ -135,6 +135,16 @@ struct RaceEntryFormView: View {
                     }
                     .padding(.vertical, 4)
                 }
+
+                Section("着順") {
+                    Picker("着順", selection: $input.finishPosition) {
+                        Text("未入力").tag(nil as Int?)
+                        ForEach(1 ... max(18, (race.entries ?? []).count), id: \.self) { position in
+                            Text("\(position)着").tag(position as Int?)
+                        }
+                    }
+                    .accessibilityIdentifier("entry-finish-position-picker")
+                }
             }
             .navigationTitle(isEditing ? "出走馬を編集" : "出走馬を追加")
             .navigationBarTitleDisplayMode(.inline)

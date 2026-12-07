@@ -24,7 +24,7 @@ struct 流し買い目エクスポートTest {
     @Test func 流しの買い目はカンマを含むためcsvでクォートされる() {
         let ctx = container.mainContext
         let race = Race(raceNumber: 1); ctx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 300); ctx.insert(bet)
+        let bet = Bet(race: race); ctx.insert(bet)
         let sel = BetSelection(bet: bet, ticketTypeName: "馬単", selection: "1>2,3,4[1着流し]", combinationCount: 3)
         ctx.insert(sel)
         bet.selections = [sel]
@@ -36,7 +36,7 @@ struct 流し買い目エクスポートTest {
         let exportCtx = container.mainContext
         let race = Race(raceNumber: 11, raceName: "流しレース")
         exportCtx.insert(race)
-        let bet = Bet(race: race, purchaseAmount: 3900); exportCtx.insert(bet)
+        let bet = Bet(race: race); exportCtx.insert(bet)
         let selections = [
             ("馬連", "1>2,3,4[流し]", 3),
             ("三連単", "1>2,3,4,5[流しマルチ]", 36),

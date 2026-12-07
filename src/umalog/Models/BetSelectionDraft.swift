@@ -157,7 +157,6 @@ struct BetInput {
         guard let bet else {
             let newBet = Bet(
                 race: race,
-                purchaseAmount: totalPurchase,
                 payoutAmount: payoutAmount,
                 sortIndex: (race.bets ?? []).count,
             )
@@ -171,7 +170,6 @@ struct BetInput {
             return
         }
         bet.payoutAmount = payoutAmount
-        bet.purchaseAmount = totalPurchase
         let existing = (bet.selections ?? []).sorted { $0.sortIndex < $1.sortIndex }
         // 既存レコードをインプレース更新する。短時間の insert/delete の連続は SwiftUI List の差分計算を崩すため
         for (idx, (sel, draft)) in zip(existing, drafts).enumerated() {

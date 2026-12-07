@@ -27,7 +27,7 @@ struct データ初期化Test {
         let venue = Venue(name: "東京")
         let ticketType = TicketType(name: "単勝")
         let race = Race(venue: venue, raceName: "初期化するレース")
-        let bet = Bet(race: race, purchaseAmount: 100)
+        let bet = Bet(race: race)
         context.insert(venue)
         context.insert(ticketType)
         context.insert(race)

@@ -51,7 +51,6 @@ struct BetSnapshot {
     let ticketTypeName: String
     let selection: String
     let unitPrice: Int
-    let purchaseAmount: Int
     let payoutAmount: Int
     let sortIndex: Int
     let selections: [SelectionSnapshot]
@@ -73,7 +72,6 @@ struct BetSnapshot {
         ticketTypeName = bet.ticketTypeName
         selection = bet.selection
         unitPrice = bet.unitPrice
-        purchaseAmount = bet.purchaseAmount
         payoutAmount = bet.payoutAmount
         sortIndex = bet.sortIndex
         selections = (bet.selections ?? []).map { sel in
@@ -97,8 +95,7 @@ struct BetSnapshot {
         let bet = Bet(
             race: race, ticketType: ticketType(ticketTypeId),
             ticketTypeName: ticketTypeName, selection: selection,
-            unitPrice: unitPrice, purchaseAmount: purchaseAmount,
-            payoutAmount: payoutAmount, sortIndex: sortIndex,
+            unitPrice: unitPrice, payoutAmount: payoutAmount, sortIndex: sortIndex,
         )
         context.insert(bet)
         for sel in selections {
@@ -126,9 +123,6 @@ struct RaceSnapshot {
     let grade: String
     let memo: String
     let sortIndex: Int
-    let firstPlaceHorseNumber: Int
-    let secondPlaceHorseNumber: Int
-    let thirdPlaceHorseNumber: Int
     let entries: [EntrySnapshot]
     let bets: [BetSnapshot]
 
@@ -146,9 +140,6 @@ struct RaceSnapshot {
         grade = race.grade
         memo = race.memo
         sortIndex = race.sortIndex
-        firstPlaceHorseNumber = race.firstPlaceHorseNumber
-        secondPlaceHorseNumber = race.secondPlaceHorseNumber
-        thirdPlaceHorseNumber = race.thirdPlaceHorseNumber
         entries = (race.entries ?? []).map { EntrySnapshot(from: $0) }
         bets = (race.bets ?? []).map { BetSnapshot(from: $0) }
     }
@@ -163,9 +154,6 @@ struct RaceSnapshot {
             date: date, venue: venue, raceNumber: raceNumber, raceName: raceName,
             distance: distance, trackType: trackType, trackCondition: trackCondition,
             category: category, grade: grade, memo: memo,
-            firstPlaceHorseNumber: firstPlaceHorseNumber,
-            secondPlaceHorseNumber: secondPlaceHorseNumber,
-            thirdPlaceHorseNumber: thirdPlaceHorseNumber,
             sortIndex: sortIndex,
         )
         context.insert(race)

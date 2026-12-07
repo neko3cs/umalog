@@ -20,6 +20,8 @@ struct EntryInput {
     var trainerName: String = ""
     /// 予想印。印なしなら nil。
     var mark: PredictionMark?
+    /// 着順。未確定なら nil。
+    var finishPosition: Int?
 
     /// 初期値の入力を作る。
     init() {}
@@ -38,6 +40,7 @@ struct EntryInput {
         jockeyName = entry.jockeyName
         trainerName = entry.trainerName
         mark = entry.mark
+        finishPosition = entry.finishPosition
     }
 
     /// 保存できるかどうか。馬名が必須。
@@ -62,6 +65,7 @@ struct EntryInput {
                 race: race, horseNumber: horseNumber, horseName: horseName,
                 jockeyName: jockeyName, trainerName: trainerName,
                 predictionMark: mark?.rawValue,
+                finishPosition: finishPosition,
                 sortIndex: (race.entries ?? []).count,
             ))
             // 自動保存を待つと、追加した出走馬が詳細画面に出たあとで一時 ID が恒久 ID に変わり、行が作り直される。
@@ -74,6 +78,7 @@ struct EntryInput {
         entry.jockeyName = jockeyName
         entry.trainerName = trainerName
         entry.mark = mark
+        entry.finishPosition = finishPosition
     }
 
     /// 入力中の名前に部分一致する候補を返す。入力と同じ名前と空の名前は除く。
