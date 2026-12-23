@@ -71,8 +71,12 @@ private final class ConnectionRecorder: Sendable {
         listener.stateUpdateHandler = { continuation.yield($0) }
         listener.start(queue: .global())
         for await state in states {
-            if case .ready = state { return }
-            if case let .failed(error) = state { throw error }
+            if case .ready = state {
+                return
+            }
+            if case let .failed(error) = state {
+                throw error
+            }
         }
     }
 
