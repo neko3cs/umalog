@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Umalog - 競馬の予想と収支を記録するiPhoneアプリ</title>
+<meta name="description" content="予想印、買い目、メモ、収支を1つのレース記録にまとめるiPhoneアプリ。すべての機能が無料、広告なし、アカウント不要。記録は端末の中だけに保存します。">
+<link rel="canonical" href="https://umalog.neko3cs.net/">
+<link rel="icon" type="image/png" href="images/icon-180.png">
+<link rel="apple-touch-icon" href="images/icon-180.png">
+<meta name="theme-color" content="#0b6b45">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Umalog">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:url" content="https://umalog.neko3cs.net/">
+<meta property="og:title" content="Umalog - 競馬の予想と収支を記録するiPhoneアプリ">
+<meta property="og:description" content="予想印、買い目、メモ、収支を1つのレース記録に。すべての機能が無料、広告なし、記録は端末の中だけに保存します。">
+<meta property="og:image" content="https://umalog.neko3cs.net/images/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Umalogのアプリアイコンと、予想印の付いた出馬表">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --turf: #0b6b45;
+    --turf-deep: #07482f;
+    --rail: #ffffff;
+    --mist: #e9f1f3;
+    --ink: #12261e;
+    --ink-soft: #4b5f57;
+    --line: #c9d6d1;
+    --sky: #0a63b0;
+    --round: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "BIZ UDPGothic", "Yu Gothic UI", sans-serif;
+    --text: -apple-system, "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; background: var(--rail); color: var(--ink); font: 1rem/1.85 var(--text); line-break: strict; }
+  h1, h2, h3, p, dl, dd, figure, table { margin: 0; }
+  h1, h2 { font-family: var(--round); font-weight: 400; line-height: 1.45; text-wrap: balance; word-break: auto-phrase; }
+  h2 { font-size: clamp(1.6rem, 1.2rem + 1.7vw, 2.25rem); }
+  a { color: var(--sky); text-underline-offset: .2em; }
+  :focus-visible { outline: 3px solid #ffb300; outline-offset: 3px; }
+  img { display: block; max-width: 100%; height: auto; }
+
+  .wrap { width: min(100% - 2.5rem, 68rem); margin-inline: auto; }
+  .band { padding-block: clamp(4rem, 9vw, 7rem); }
+  .lead { max-width: 38em; margin-top: 1rem; color: var(--ink-soft); }
+
+  /* ヒーロー */
+  .hero { background: var(--turf); color: #fff; padding-block: 1.5rem clamp(3.5rem, 8vw, 6rem); }
+  .brand { display: flex; align-items: center; gap: .75rem; font: 400 1.35rem/1 var(--round); }
+  .brand img { width: 3rem; border-radius: 22.5%; }
+  .hero-grid { display: grid; gap: 3rem; margin-top: clamp(2.5rem, 7vw, 5.5rem); }
+  .hero h1 { font-size: clamp(2.1rem, 1.3rem + 3.3vw, 3.5rem); line-height: 1.35; }
+  .hero-copy p { max-width: 30em; margin-top: 1.5rem; }
+  .hero-copy .release { display: inline-block; margin-top: 2rem; padding: .7rem 1.25rem; border: 2px solid #fff; border-radius: .6rem; line-height: 1.6; }
+  .release strong { display: block; font-size: 1.1rem; }
+
+  /* 出馬表。枠色は競馬の枠番の色そのもの */
+  .card { background: #fff; color: var(--ink); border-radius: .4rem; overflow: hidden; align-self: center; }
+  .card table { width: 100%; border-collapse: collapse; }
+  .card caption { padding: .8rem 1rem; background: var(--turf-deep); color: #fff; text-align: left; line-height: 1.5; }
+  .card th, .card td { padding: 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+  .card tbody tr:last-child > * { border-bottom: 0; }
+  .card thead th { padding: .3rem 0; color: var(--ink-soft); font-size: .8rem; }
+  .card .waku { width: 3rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .card tbody .waku { background: var(--bg); color: var(--fg, #fff); }
+  .card .mark { width: 5.25rem; text-align: center; }
+  .card .name { padding-left: 1rem; }
+  .card select {
+    display: block; width: 100%; height: 2.75rem; padding: 0; border: 0; border-radius: 0;
+    -webkit-appearance: none; appearance: none; background: #eef5f1; color: var(--ink);
+    font: 700 1.3rem/1 var(--text); text-align: center; text-align-last: center; cursor: pointer;
+  }
+  .card select:hover { background: #d9eae1; }
+  .card select:focus-visible { outline-offset: -3px; outline-color: var(--sky); }
+  .hint { margin-top: .75rem; font-size: .9rem; }
+
+  /* 画面 */
+  .screens { background: var(--mist); }
+  .phones { display: grid; gap: 3.5rem 2.5rem; margin-top: 3rem; }
+  .phones img { width: min(100%, 18rem); margin-inline: auto; border-radius: 15% / 7.3%; }
+  .phones figcaption { max-width: 20rem; margin: 1.25rem auto 0; }
+  .phones strong { display: block; font-size: 1.1rem; }
+
+  /* 点数 */
+  .count { display: grid; gap: 2.5rem; }
+  .bets { width: 100%; border-collapse: collapse; }
+  .bets th, .bets td { padding: .9rem .5rem .9rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; line-height: 1.55; }
+  .bets thead th { padding-block: .3rem; color: var(--ink-soft); font-size: .85rem; font-weight: 400; }
+  .bets td:last-child, .bets th:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
+  .bets td:last-child { font: 400 1.5rem/1.2 var(--round); color: var(--turf); }
+  .bets span { display: block; color: var(--ink-soft); font-size: .9rem; }
+  .bets i { display: inline-block; font-style: normal; }
+
+  .more { display: grid; gap: 2rem 4rem; margin-top: clamp(3.5rem, 7vw, 5rem); }
+  .more dt { font-weight: 700; font-size: 1.1rem; }
+  .more dd { color: var(--ink-soft); }
+
+  /* プライバシー */
+  .private { background: var(--turf-deep); color: #fff; }
+  .private .lead { color: #d5e6de; }
+  .promises { display: grid; gap: 1.5rem 3rem; margin-top: 2.5rem; }
+  .promises dt { font: 400 1.35rem/1.5 var(--round); }
+  .promises dd { color: #d5e6de; }
+
+  .notes { display: grid; gap: 4rem; }
+  .notes p, .notes ul { margin: 1rem 0 0; }
+  .notes ul { padding-left: 1.3em; }
+  .notes li + li { margin-top: .5rem; }
+
+  footer { border-top: 1px solid var(--line); padding-block: 2rem; font-size: .95rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; }
+  footer p { margin-right: auto; }
+
+  @media (min-width: 46rem) {
+    .phones { grid-template-columns: repeat(3, 1fr); }
+    .more, .promises { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 60rem) {
+    .hero-grid { grid-template-columns: 1.1fr 1fr; gap: 4rem; }
+    .count { grid-template-columns: 1fr 1.4fr; gap: 5rem; }
+    .notes { grid-template-columns: 1.4fr 1fr; gap: 5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="brand"><img src="images/icon-180.png" width="180" height="180" alt="">Umalog</div>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <h1>予想も収支も、ひとつのレース記録に。</h1>
+        <p>どう予想して、いくら買って、いくら返ってきたか。Umalogは、予想印、買い目、メモ、収支をレースごとにまとめて残すiPhoneアプリです。中央、地方、海外のどのレースも記録できます。</p>
+        <p class="release"><strong>App Storeで近日公開予定</strong>無料、iOS 27以降のiPhone向け</p>
+      </div>
+      <div>
+        <div class="card">
+          <table>
+            <caption>予想印は8種類。1頭に1つ付けられます。</caption>
+            <thead><tr><th class="waku" scope="col">馬番</th><th class="mark" scope="col">印</th><th class="name" scope="col">馬名（架空）</th></tr></thead>
+            <tbody>
+              <tr><td class="waku" style="--bg:#fff;--fg:#12261e">1</td><td class="mark"><select aria-label="1番 シロツメクサの印" autocomplete="off"><option>◎<option>○<option>▲<option>△<option selected>☆<option>注<option>押<option>消</select></td><td class="name">シロツメクサ</td></tr>
+              <tr><td class="waku" style="--bg:#1c1c1c">2</td><td class="mark"><select aria-label="2番 ヨルノインクの印" autocomplete="off"><option>◎<option selected>○<option>▲<option>△<option>☆<option>注<option>押<option>消</select></td><td class="name">ヨルノインク</td></tr>
+              <tr><td class="waku" style="--bg:#c8202f">3</td><td class="mark"><select aria-label="3番 アカエンピツの印" autocomplete="off"><option selected>◎<option>○<option>▲<option>△<option>☆<option>注<option>押<option>消</select></td><td class="name">アカエンピツ</td></tr>
+              <tr><td class="waku" style="--bg:#1f5fc4">4</td><td class="mark"><select aria-label="4番 アオゾラノートの印" autocomplete="off"><option>◎<option>○<option>▲<option>△<option>☆<option>注<option selected>押<option>消</select></td><td class="name">アオゾラノート</td></tr>
+              <tr><td class="waku" style="--bg:#f7d417;--fg:#12261e">5</td><td class="mark"><select aria-label="5番 フセンダラケの印" autocomplete="off"><option>◎<option>○<option selected>▲<option>△<option>☆<option>注<option>押<option>消</select></td><td class="name">フセンダラケ</td></tr>
+              <tr><td class="waku" style="--bg:#1a8a43">6</td><td class="mark"><select aria-label="6番 シバフノメモの印" autocomplete="off"><option>◎<option>○<option>▲<option>△<option>☆<option>注<option>押<option selected>消</select></td><td class="name">シバフノメモ</td></tr>
+              <tr><td class="waku" style="--bg:#f08a1d;--fg:#12261e">7</td><td class="mark"><select aria-label="7番 ユウヤケページの印" autocomplete="off"><option>◎<option>○<option>▲<option selected>△<option>☆<option>注<option>押<option>消</select></td><td class="name">ユウヤケページ</td></tr>
+              <tr><td class="waku" style="--bg:#f3a0bd;--fg:#12261e">8</td><td class="mark"><select aria-label="8番 サクラシオリの印" autocomplete="off"><option>◎<option>○<option>▲<option>△<option>☆<option selected>注<option>押<option>消</select></td><td class="name">サクラシオリ</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">印を選ぶと、ここで付け替えを試せます。</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="band screens">
+    <div class="wrap">
+      <h2>レースの前から、振り返りまで</h2>
+      <div class="phones">
+        <figure>
+          <img src="images/race-list.webp" width="640" height="1314" loading="lazy" alt="レース一覧の画面。開催日ごとにレース名、購入額、払戻額、収支が並んでいる">
+          <figcaption><strong>レースごとに残す</strong>レースを登録して、出走馬、印、買い目を入力。着順と払戻も同じ場所に書き足せます。</figcaption>
+        </figure>
+        <figure>
+          <img src="images/memo.webp" width="640" height="1314" loading="lazy" alt="メモの画面。見出しや太字を使った予想メモが表示されている">
+          <figcaption><strong>考えたことを書く</strong>メモはMarkdownに対応。見出しや太字を使って、予想の根拠も反省も読みやすく残せます。</figcaption>
+        </figure>
+        <figure>
+          <img src="images/balance.webp" width="640" height="1314" loading="lazy" alt="収支の画面。月ごとの購入合計、払戻合計、収支、回収率が表示されている">
+          <figcaption><strong>収支を振り返る</strong>日、月、年、好きな期間で、購入額、払戻額、収支、回収率をまとめて確認できます。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <div class="count">
+        <div>
+          <h2>点数の計算は任せる</h2>
+          <p class="lead">買い目と1点あたりの金額を入れると、組合せの点数と購入額を自動で計算します。</p>
+        </div>
+        <table class="bets">
+          <thead><tr><th scope="col">買い方</th><th scope="col">買い目の例</th><th scope="col">点数</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">通常</th><td>馬連<span>3-7</span></td><td>1点</td></tr>
+            <tr><th scope="row">BOX</th><td>三連複<span>2, 3, 5, 7, 8</span></td><td>10点</td></tr>
+            <tr><th scope="row">フォーメーション</th><td>三連単<span><i>1着 3 /</i> <i>2着 5, 7 /</i> <i>3着 2, 5, 7, 8</i></span></td><td>6点</td></tr>
+            <tr><th scope="row">流し</th><td>馬連<span><i>軸 3 /</i> <i>相手 1, 5, 6, 7, 8</i></span></td><td>5点</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <dl class="more">
+        <div><dt>AIの出力から取り込み</dt><dd>決まった形式のJSONテキストを貼り付けると、レースと出走馬をまとめて登録、更新できます。AIに渡す指示文はアプリからコピーでき、保存する前に変更点を確認できます。</dd></div>
+        <div><dt>振って元に戻す</dt><dd>間違えて削除しても、iPhoneを振れば直前の削除を取り消せます。</dd></div>
+        <div><dt>ZIPでバックアップ</dt><dd>記録を1つのZIPファイルに書き出せます。復元すると、アプリ内の記録はZIPの内容に置き換わります。</dd></div>
+        <div><dt>オフラインで使える</dt><dd>すべての機能が通信なしで動きます。電波の入りにくい競馬場でも記録できます。</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="band private">
+    <div class="wrap">
+      <h2>あなたの収支は、あなたのiPhoneの中だけに</h2>
+      <p class="lead">お金の記録だから、外に預けなくていいように作りました。</p>
+      <dl class="promises">
+        <div><dt>外部に送信しない</dt><dd>記録は端末の中に保存します。開発者も見られません。</dd></div>
+        <div><dt>アカウント不要</dt><dd>登録もログインもなく、入れたらすぐに使えます。</dd></div>
+        <div><dt>すべての機能が無料</dt><dd>課金しないと使えない機能や、件数の制限はありません。</dd></div>
+        <div><dt>広告なし</dt><dd>広告も、利用状況の追跡もありません。</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <div class="band">
+    <div class="wrap notes">
+      <section id="privacy">
+        <h2>プライバシーポリシー</h2>
+        <ul>
+          <li>Umalogは、個人情報や利用状況を収集しません。入力した記録は端末内に保存し、開発者や第三者に送信しません。</li>
+          <li>書き出したZIPファイルは、利用者が選んだ場所に保存されます。保存先での取り扱いは、そのサービスの規約に従います。</li>
+          <li>AI向けの指示文は、利用者が自分でコピーして使うものです。アプリがAIサービスと通信することはありません。</li>
+          <li>メモにWeb上の画像のURLを書いた場合は、表示のために画像の配信元と通信します。</li>
+          <li>このWebサイトは、Cookieやアクセス解析を使っていません。配信に利用しているGitHub Pagesでは、GitHubがセキュリティのためにIPアドレスを記録することがあります。</li>
+        </ul>
+        <p>最終更新日：2026年12月23日</p>
+      </section>
+      <section id="disclaimer">
+        <h2>免責事項</h2>
+        <p>Umalogは、予想と馬券の記録を目的とした個人向けのツールです。<strong>馬券の購入、払戻、ベッティングに関する機能は一切含まれていません。</strong></p>
+        <p>本アプリの利用により生じた損害（記録の誤り、データの損失、収支判断の相違など）について、開発者は責任を負いません。</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>© 2026 neko3cs</p>
+    <a href="#privacy">プライバシーポリシー</a>
+    <a href="https://github.com/neko3cs/umalog/issues">サポート・お問い合わせ（GitHub）</a>
+    <a href="https://github.com/neko3cs/umalog/blob/main/LICENSE">ライセンス（Apache License 2.0）</a>
+  </div>
+</footer>
+
+</body>
+</html>
