@@ -223,13 +223,16 @@ class UIテストケース: XCTestCase {
     /// - Parameter name: 項目の名前。
     func tapMenuItem(_ name: String) {
         let items = app.buttons.matching(identifier: name)
+        // 見つけた項目をそのまま使う。待機のあとに検索し直すと、その瞬間だけ触れないと判定されて失敗することがある
+        var target: XCUIElement?
         let ready = NSPredicate { _, _ in
-            items.allElementsBoundByIndex.contains { $0.exists && !$0.frame.isEmpty && $0.isHittable }
+            target = items.allElementsBoundByIndex.first { $0.exists && !$0.frame.isEmpty && $0.isHittable }
+            return target != nil
         }
         let appeared = XCTNSPredicateExpectation(predicate: ready, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [appeared], timeout: 5), .completed, "\(name) をタップできない")
-        guard let target = items.allElementsBoundByIndex.first(where: { $0.exists && !$0.frame.isEmpty && $0.isHittable }) else {
-            XCTFail("\(name) が見つからない")
+        _ = XCTWaiter.wait(for: [appeared], timeout: 5)
+        guard let target else {
+            XCTFail("\(name) をタップできない")
             return
         }
         // UIMenu 内のボタンは要素への直接 tap() が "Activation point invalid" で失敗することがあるため、中央座標をタップする
