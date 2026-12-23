@@ -5,7 +5,6 @@
 //  Created by neko3cs on 2026/06/11.
 //
 
-import MarkdownUI
 import SwiftData
 import SwiftUI
 
@@ -216,7 +215,7 @@ private struct MemoView: View {
                         .italic()
                         .padding()
                 } else {
-                    Markdown(race.memo)
+                    MemoMarkdownView(memo: race.memo)
                         .padding()
                 }
             }
