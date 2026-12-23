@@ -174,8 +174,6 @@ flowchart TB
 | ビルド・ローカル開発 | Xcode 27.1 / `Makefile` / `iPhone 18 Pro`（iOS 27.0 Simulator） | ローカルでの品質ゲート実行。詳細は [Makefile](../Makefile) と [tests.md](tests.md) を参照 |
 | CI | GitHub Actions（`ios-quality.yml`、`xcode-27` ランナー） | Ready for review の PR に対して整形・Lint・全テスト・行カバレッジ 85% を自動検証。フォーク PR は実行しない |
 | 配信・審査 | App Store（日本限定・18+ レーティング、[ADR-007](adr/ADR-007-app-store-distribution.md)） | アプリ説明文と App Review Notes に「賭け機能を持たない記録アプリである」ことを明記する。審査基準の変更に応じて説明やメタデータの見直しが必要になりうる |
-| ランディングページ | GitHub Pages（`site/`、`deploy-site.yml`、`https://umalog.neko3cs.net/`） | アプリの紹介とプライバシーポリシーの掲示。フレームワークを使わない HTML 1 本とし（オーナー決定）、アプリと同じ方針でスクリプト・トラッキング・外部リソースを読み込まない |
-| DNS | Terraform（`terraform/`、State は Cloudflare R2） | ランディングページの CNAME レコードだけを管理する。常設トークンを持たないよう CI では適用せず、一時トークンを使ってローカルから手動で適用する。手順は [README.md](../README.md#ランディングページ) を参照 |
 
 ### 非機能の実現方式
 
