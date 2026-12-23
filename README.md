@@ -30,33 +30,6 @@
 
 App Storeにて近日公開予定です。
 
-## ランディングページ
-
-公開先は https://umalog.neko3cs.net/ です。ソースは [site/](site/) にあり、`main` へのマージで GitHub Pages に自動デプロイされます。ビルドは不要で、`site/index.html` をブラウザで開けば確認できます。
-
-独自ドメインの CNAME レコードは [terraform/](terraform/) で管理し、ローカルから手動で適用します。Cloudflare API トークン（`neko3cs.net` の DNS 編集・ゾーン読み取り）と R2 の S3 互換 API トークン（`neko3cs-terraform-state` のオブジェクト読み書き）を作業時だけ発行し、作業後に失効させてください。
-
-```bash
-# 1. 一時トークンを環境変数に設定
-export CLOUDFLARE_API_TOKEN="<Cloudflare API Token>"
-export CLOUDFLARE_ACCOUNT_ID="<Cloudflare Account ID>"
-export AWS_ACCESS_KEY_ID="<R2 Access Key ID>"
-export AWS_SECRET_ACCESS_KEY="<R2 Secret Access Key>"
-
-# 2. backend.hcl を作成して初期化
-sed "s/<CLOUDFLARE_ACCOUNT_ID>/${CLOUDFLARE_ACCOUNT_ID}/g" \
-  terraform/backend.hcl.example > terraform/backend.hcl
-terraform -chdir=terraform init -backend-config=backend.hcl
-
-# 3. 差分を確認して適用
-terraform -chdir=terraform plan
-terraform -chdir=terraform apply
-
-# 4. 後片付け（あわせてダッシュボードで一時トークンを失効）
-unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-rm -f terraform/backend.hcl
-```
-
 ## 免責事項
 
 本アプリは予想・馬券の記録を目的とした個人向けツールです。馬券の購入・払戻・ベッティングに関する機能は一切含まれていません。
