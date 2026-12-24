@@ -11,6 +11,20 @@ RESULTS_ROOT := build/quality
 LOCKFILE := src/umalog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 OPTIONAL_CHECKS := asan tsan audit
 EXTRA ?=
+# CI installs the same versions (.github/workflows/ios-quality.yml); change both together.
+SWIFTFORMAT_VERSION := 0.64.8
+SWIFTLINT_VERSION := 0.65.1
+# Extra options for format-check and lint, such as the reporter CI uses.
+LINT_FLAGS ?=
+
+# $(1): tool name, $(2): command that prints its version, $(3): required version
+define check-version
+@actual=$$($(2) 2>/dev/null) || actual='なし'; \
+if [[ "$$actual" != "$(3)" ]]; then \
+	printf '%s が必要です（検出した版: %s）。CI と同じ版をインストールしてください。\n' "$(1) $(3)" "$$actual" >&2; \
+	exit 1; \
+fi
+endef
 
 define simulator-filter
 [.devices[$$runtime][]? | select(.name == $$name)]
@@ -71,10 +85,12 @@ format:
 	swiftformat $(SWIFT_SOURCES) --swiftversion 6.2
 
 format-check:
-	swiftformat $(SWIFT_SOURCES) --swiftversion 6.2 --lint
+	$(call check-version,SwiftFormat,swiftformat --version,$(SWIFTFORMAT_VERSION))
+	swiftformat $(SWIFT_SOURCES) --swiftversion 6.2 --lint $(LINT_FLAGS)
 
 lint:
-	swiftlint lint --config .swiftlint.yml --strict
+	$(call check-version,SwiftLint,swiftlint version,$(SWIFTLINT_VERSION))
+	swiftlint lint --config .swiftlint.yml --strict $(LINT_FLAGS)
 
 simulator:
 	@set -eo pipefail; \

@@ -30,8 +30,8 @@ macOS local commands are defined in [Makefile](Makefile). The order, acceptance 
 make quality              # Run the full local gate
 make build                # Build for the Simulator during development
 make format               # Apply SwiftFormat fixes
-make format-check         # Check formatting
-make lint                 # Run SwiftLint in strict mode
+make format-check         # Check formatting (requires the pinned SwiftFormat)
+make lint                 # Run SwiftLint in strict mode (requires the pinned SwiftLint)
 make test-unit            # Run all unit tests and enforce the 85% coverage gate
 make test-ui              # Run all UI tests with five workers
 make quality EXTRA=asan   # Run the full gate, then Address Sanitizer
@@ -46,21 +46,11 @@ Mutation testing, property-based testing, and CodeQL are excluded under [the tes
 
 ### GitHub Actions
 
-`.github/workflows/ios-quality.yml` (`iOS 品質チェック`) provides formatting, lint, build, full unit/UI tests, and an 85% line-coverage gate on `umalog.app` excluding `Views/`, measured from the unit-test job only. A hosted run with unit tests and two UI groups on separate runners took **34 minutes** (Xcode 27.1, 2026-11-05) and **52 minutes** (2026-11-08); these are single measurements, not guaranteed durations. Consider this cost when choosing between hosted full-suite checks and local checks on the M5 Mac.
+`.github/workflows/ios-quality.yml` (`iOS 品質チェック`) runs only `make format-check` and `make lint`, on a Linux runner, for every PR push (drafts included, forks excluded). It does not build or test: before merge, `make quality` must pass on the M5 Mac against the PR's latest commit, with the commit and result recorded in the PR body ([test plan](docs/tests.md#マージへ進む条件)). An agent without a Mac says in the PR body that it has not been run and leaves it to the owner.
 
-- **Automatic runs (#78)**: it runs on a non-draft PR — when it is opened or reopened ready, marked Ready for review, or pushed to while ready. Every push to a ready PR costs a full run, so batch review fixes into one push. Draft PRs only get runs whose jobs are all skipped. A new run on the same PR, converting the PR back to draft, or closing/merging it cancels the one in progress (`concurrency` is keyed on `refs/pull/<n>/merge`). PR runs test the merge commit with `main`, not the branch tip; GitHub starts none while the PR has merge conflicts — so during a conflict converting to draft cancels nothing, and an in-progress run must be cancelled by hand. Changing the PR's base branch does not re-run it. A manual run on the same branch is a separate concurrency group and is not cancelled. PRs from forks are skipped so outside code never runs on the `xcode-27` runners.
-
-- **Hosted UI test distribution**: balance the groups by measured execution time at test-class granularity. When tests grow or timings drift, use per-class durations from xcresult to rebalance `UI_GROUP_A` so both UI jobs finish at similar times. Group B is the complement, so new classes enter B automatically; check its load after adding tests. Keep this tuning separate from local M5 parallelism. A local single run (5 workers, 2026-12-01) measured `レース記録から収支確認までTest` at 676 s against 470 s for the other four classes combined, so group A holds that class alone; a class can't be split across groups, so split the class itself if its share keeps growing.
-
-Manual dispatch requires the workflow to be present on `main`. Push the target branch first, then select it in Actions → iOS 品質チェック → Run workflow, or use:
-
-```bash
-gh workflow run ios-quality.yml -R neko3cs/umalog --ref <branch>
-gh run list -R neko3cs/umalog --workflow ios-quality.yml --branch <branch> --limit 5
-gh run watch <run-id> -R neko3cs/umalog --exit-status
-```
-
-Check the run's commit SHA and conclusion; download logs and `.xcresult` bundles from Artifacts (retained for 7 days).
+- **Tool versions**: SwiftFormat and SwiftLint are pinned in both the `Makefile` and the workflow, and `make format-check` / `make lint` stop on any other version. To change one, update both files and the workflow's SHA-256 checksum in the same PR.
+- PR runs check the merge commit with `main`, not the branch tip; GitHub starts none while the PR has merge conflicts.
+- Merging does not trigger a run on `main`. To check a branch without a PR: `gh workflow run ios-quality.yml -R neko3cs/umalog --ref <branch>`.
 
 ---
 
