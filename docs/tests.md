@@ -1,6 +1,6 @@
 # テスト計画
 
-この文書は、何をどこまで、どの環境・基準で検証するかを決める。受け入れ基準と非機能目標は [requirements.md](requirements.md)、期待動作は [specification.md](specification.md)、構造上の制約は [architecture.md](architecture.md) を正とし、ここでは重ねて定義しない。テストケースと手順はテストコードを正とし、文書にしない。[Makefile](../Makefile) にローカルの実行コマンドを定義し、[ios-quality.yml](../.github/workflows/ios-quality.yml) に CI の実行コマンドを定義する。
+この文書は、何をどこまで、どの環境・基準で検証するかを決める。受け入れ基準と非機能目標は [requirements.md](requirements.md)、期待動作は [specification.md](specification.md)、構造上の制約は [architecture.md](architecture.md) を正とし、ここでは重ねて定義しない。テストケースと手順はテストコードを正とし、文書にしない。実行コマンドは [Makefile](../Makefile) に定義し、CI（[ios-quality.yml](../.github/workflows/ios-quality.yml)）もその中のフォーマットチェックと Lint を呼び出す。
 
 ## テストスコープ
 
@@ -50,33 +50,20 @@
 
 | 環境 | 役割 |
 | :--- | :--- |
-| ローカル（M5 Mac） | 実装中のビルド、変更に関連するテスト、新しいシステムテストの反復実行、Simulator での操作確認、Sanitizer・依存脆弱性監査の実行 |
-| GitHub Actions（`xcode-27` ランナー） | 独立した環境での全件検証（フォーマット・Lint・ビルド、全単体・モジュール間結合テスト、全システムテスト、行カバレッジ判定） |
+| ローカル（M5 Mac） | `make quality` による全件検証（フォーマット・Lint・ビルド、全単体・モジュール間結合テスト、行カバレッジ判定、全システムテスト）、実装中のビルド、変更に関連するテスト、新しいシステムテストの反復実行、Simulator での操作確認、Sanitizer・依存脆弱性監査の実行 |
+| GitHub Actions（Linux ランナー） | PR ごとのフォーマット・Lint |
 
-どの環境でも、Xcode 27.1 と `iPhone 18 Pro`・iOS 27.0 の Simulator で実行する。deployment target（iOS 27.0）より古い runtime ではアプリを起動できないため。テスト計画（`umalog.xctestplan`）は M5 Mac に合わせて並列実行を有効にしており、ローカルのシステムテストのワーカー数は 5 とする。CI のワーカー数はローカルとは独立に決める。
+ビルドとテストは、Xcode 27.1 と `iPhone 18 Pro`・iOS 27.0 の Simulator で実行する。deployment target（iOS 27.0）より古い runtime ではアプリを起動できないため。テスト計画（`umalog.xctestplan`）は M5 Mac に合わせて並列実行を有効にしており、システムテストのワーカー数は 5 とする。
 
-### GitHub Actions による全件検証
+### GitHub Actions によるフォーマット・Lint
 
-全件検証の待ち時間と重複実行を抑えるため、Draft PR の間は実行しない。PR が Ready for review の状態にあるときだけ自動で起動し（Ready for review にしたとき、最初から Ready for review で作ったとき、Ready for review の PR を開き直したとき、Ready for review の PR に push したとき）、オーナーがレビューを始める時点で、最新の内容に対する結果が揃うようにする。同じ PR で新しい実行が始まったとき、PR を Draft に戻したとき、PR を閉じた（マージした）ときは、実行中のものを取り消す。それ以外の確認（部分再実行、PR を作る前の確認）は手動で起動する。
+PR ごとに、フォーマットと Lint だけを Linux ランナーで検査する。Draft PR でも実行し、フォークからの PR では実行しない（オーナー決定）。
 
-フォーマット・Lint が成功してから、単体・モジュール間結合テスト（`umalogTests`）と 2 グループのシステムテスト（`umalogUITests`）を別々のランナーで並列実行する。各ランナーでビルドを行い、システムテストはランナー内では並列にしない。
+- **ビルドとテストは CI で実行しない（オーナー決定）。** macOS ランナーは割り当てられないまま失敗することがあり、始まっても全件の完了に時間がかかる。同じ検証をローカルの `make quality` で行えるため、合格の基準はローカルに置く。フォーマットと Lint は Linux で短時間に終わり、PR での見落としを防げるため CI に残す。
+- **SwiftFormat と SwiftLint の版をローカルと CI でそろえる（オーナー決定）。** 版が違うと、ローカルで通った変更が CI で不合格になるため。`make format-check` と `make lint` は、固定した版と違うツールを検出すると止まる。版を変えるときは、[Makefile](../Makefile) の版と、[ios-quality.yml](../.github/workflows/ios-quality.yml) の版・チェックサムを同じ PR で変える。
+- **`statement_position` はローカルの Lint だけで検査する。** CI で使う SwiftLint の静的ビルド版は、SourceKit を使うこのルールを省略するため。
 
-```mermaid
-flowchart LR
-    checks["フォーマット・Lint"] --> unit["単体・モジュール間結合テスト"]
-    checks --> uiA["UI グループ A"]
-    checks --> uiB["UI グループ B"]
-    unit --> coverage["結果確認・行カバレッジ判定"]
-    uiA --> coverage
-    uiB --> coverage
-```
-
-- **UI の分配はクラス単位の実測時間を基準とする。** 両グループの終了時刻を近づけることで待ち時間を短くする。A を指定したクラス、B をその補集合とし、全システムテストを漏れ・重複なく分配する。追加したクラスは B に入るため、テストの追加や実行時間の変化に応じて負荷を見直す。
-- **待ち時間とランナーの合計利用時間を分けて評価する。** 別ランナーでの並列実行はビルドや環境準備が重複するため、待ち時間が縮んでも計算資源が減るとは限らない。
-- **1 グループの失敗で他のグループを打ち切らない。** 生成したテスト結果とログをグループごとに保存し、失敗の調査に使う。部分再実行では、再実行したグループの成果物だけを置き換え、他グループの成功結果を引き継ぐ。判定ジョブは、いずれかのテストが失敗した場合にも結果を確認し、ジョブの失敗を過去の成功結果で合格にしない。
-- フォークからの PR では実行しない。外部のコードを `xcode-27` ランナーで動かさないため。
-
-実行方法・所要時間・分配調整時の注意は [AGENTS.md](../AGENTS.md#github-actions) を参照する。
+手動での起動方法は [AGENTS.md](../AGENTS.md#github-actions) を参照する。
 
 ### テストデータ
 
@@ -103,12 +90,12 @@ flowchart LR
 
 | 順 | 種類 | 採否 | ツール・基準・正本の場所 / 対象外理由 |
 | :--- | :--- | :--- | :--- |
-| 1 | フォーマット | 採用（必須・CI） | SwiftFormat（`--swiftversion 6.2 --lint`）で差分がない。正本: [Makefile](../Makefile)・[ios-quality.yml](../.github/workflows/ios-quality.yml) |
-| 2 | Lint（型チェック・ビルドを含む） | 採用（必須・CI） | SwiftLint（`--strict`、警告も不合格。規則の正本: [.swiftlint.yml](../.swiftlint.yml)）と `xcodebuild` ビルドの成功。言語モードは Swift 5 のため並行性の誤りはビルドだけでは検出されない |
-| 3 | 単体テスト | 採用（必須・CI） | Swift Testing（`umalogTests/Unit/`）。全件成功（件数正・失敗 0・スキップ 0）。モジュール間結合テストと合算した `umalogTests` で `Views/` を除いた `umalog.app` の行カバレッジ 85% 以上（オーナー決定）。正本: [Makefile](../Makefile)・[ios-quality.yml](../.github/workflows/ios-quality.yml) |
-| 4 | モジュール間結合テスト | 採用（必須・CI） | Swift Testing（`umalogTests/Integration/`）。全件成功（件数正・失敗 0・スキップ 0）。単体テストと合算して `Views/` 除外の行カバレッジ 85% 以上（オーナー決定）。正本: [Makefile](../Makefile)・[ios-quality.yml](../.github/workflows/ios-quality.yml) |
+| 1 | フォーマット | 採用（必須・ローカルと CI） | SwiftFormat（`--swiftversion 6.2 --lint`）で差分がない。正本: [Makefile](../Makefile)・[ios-quality.yml](../.github/workflows/ios-quality.yml) |
+| 2 | Lint（型チェック・ビルドを含む） | 採用（必須・ローカルと CI。ビルドはローカルのみ） | SwiftLint（`--strict`、警告も不合格。規則の正本: [.swiftlint.yml](../.swiftlint.yml)）と `xcodebuild` ビルドの成功。言語モードは Swift 5 のため並行性の誤りはビルドだけでは検出されない |
+| 3 | 単体テスト | 採用（必須・ローカル） | Swift Testing（`umalogTests/Unit/`）。全件成功（件数正・失敗 0・スキップ 0）。モジュール間結合テストと合算した `umalogTests` で `Views/` を除いた `umalog.app` の行カバレッジ 85% 以上（オーナー決定）。正本: [Makefile](../Makefile) |
+| 4 | モジュール間結合テスト | 採用（必須・ローカル） | Swift Testing（`umalogTests/Integration/`）。全件成功（件数正・失敗 0・スキップ 0）。単体テストと合算して `Views/` 除外の行カバレッジ 85% 以上（オーナー決定）。正本: [Makefile](../Makefile) |
 | 5 | ソフトウェア間結合テスト | 対象外 | 外部 API や外部 DB 等の外部ソフトウェア依存が存在しないため（スキップ） |
-| 6 | システムテスト | 採用（必須・CI） | XCUITest（`umalogUITests`）。各グループに実行結果があり、全件成功（件数正・失敗 0・スキップ 0）。カバレッジ対象外。正本: [Makefile](../Makefile)・[ios-quality.yml](../.github/workflows/ios-quality.yml) |
+| 6 | システムテスト | 採用（必須・ローカル） | XCUITest（`umalogUITests`）。全件成功（件数正・失敗 0・スキップ 0）。カバレッジ対象外。正本: [Makefile](../Makefile) |
 | 7 | ミューテーションテスト | 対象外 | Muter が現行の Xcode で動作しないため |
 | 8 | セキュリティ検証 | 採用（条件付き）／一部対象外 | ・**静的解析（CodeQL）**: 対象外（本プロジェクトの Swift バージョンに未対応のため。対応時に再評価）<br/>・**Address Sanitizer（ASan）**: ZIP 展開などメモリ操作に関わる変更時に `make asan` で `umalogTests` を実行し、全成功・runtime issues 0・計装確認（下記）<br/>・**Thread Sanitizer（TSan）**: `@MainActor`・`Task`・`async` 等並行性に関わる変更時に `make tsan` で `umalogTests` を実行し、全成功・データ競合 0・計装確認（下記）<br/>・**依存脆弱性監査（OSV-Scanner）**: 依存パッケージを追加・更新する PR で `make audit` により `Package.resolved` の全 `pins` を監査し、既知の脆弱性がないこと（または検出があっても影響がないとオーナーが判断していること）を確認し、リリースノートと GitHub Security Advisories を併用確認する。CI は `Package.resolved` で固定した版のみ使用 |
 
@@ -123,7 +110,7 @@ flowchart LR
 
 ### 実行順序と再実行
 
-macOS のリポジトリ直下で `make quality` を実行すると、フォーマットチェック → Lint → ビルドを含む全単体・モジュール間結合テストとカバレッジ判定 → 全システムテストの順に進む。短時間で終わる検査から実行し、各段が成功してから次へ進む。`-j` を指定しても順序は変わらない。SwiftFormat・SwiftLint・jq を PATH に用意し、Xcode 27.1 を使用する。テストのログと結果バンドルは毎回 `build/quality/` 以下の新しいディレクトリに保存する。
+macOS のリポジトリ直下で `make quality` を実行すると、フォーマットチェック → Lint → ビルドを含む全単体・モジュール間結合テストとカバレッジ判定 → 全システムテストの順に進む。短時間で終わる検査から実行し、各段が成功してから次へ進む。`-j` を指定しても順序は変わらない。SwiftFormat・SwiftLint（どちらも Makefile で固定した版）・jq を PATH に用意し、Xcode 27.1 を使用する。テストのログと結果バンドルは毎回 `build/quality/` 以下の新しいディレクトリに保存する。
 
 - SwiftFormat が差分を検出した場合は `make format` で整形し、差分を確認してから再実行する。
 - 修正が影響する段から確認し直すときは、`make format-check`、`make lint`、`make test-unit`、`make test-ui` を順に個別実行できる。`make test-unit` は毎回カバレッジを計測して判定する。
@@ -160,7 +147,8 @@ macOS のリポジトリ直下で `make quality` を実行すると、フォー�
 
 ### マージへ進む条件
 
-- GitHub Actions の全件検証が、最新の push に対して合格している。
+- PR の最新のコミットに対して `make quality` をローカルで実行して合格し、対象のコミットと結果を PR 本文に書いている（オーナー決定）。CI ではビルドもテストも行わないため、実行忘れに気づけるようにする。
+- GitHub Actions のフォーマット・Lint が、最新の push に対して合格している。
 
 ## 重点リスクと検証限界
 

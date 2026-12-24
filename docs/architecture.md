@@ -172,7 +172,7 @@ flowchart TB
 | 領域 | 構成・ツール / 方式 | 目的・制約・限界 |
 | :--- | :--- | :--- |
 | ビルド・ローカル開発 | Xcode 27.1 / `Makefile` / `iPhone 18 Pro`（iOS 27.0 Simulator） | ローカルでの品質ゲート実行。詳細は [Makefile](../Makefile) と [tests.md](tests.md) を参照 |
-| CI | GitHub Actions（`ios-quality.yml`、`xcode-27` ランナー） | Ready for review の PR に対して整形・Lint・全テスト・行カバレッジ 85% を自動検証。フォーク PR は実行しない |
+| CI | GitHub Actions（`ios-quality.yml`、Linux ランナー） | PR（Draft を含む）に対して整形・Lint を自動検証。フォーク PR は実行しない。ビルド・全テスト・行カバレッジ 85% はローカルの `make quality` で検証する。詳細は [tests.md](tests.md) を参照 |
 | 配信・審査 | App Store（日本限定・18+ レーティング、[ADR-007](adr/ADR-007-app-store-distribution.md)） | アプリ説明文と App Review Notes に「賭け機能を持たない記録アプリである」ことを明記する。審査基準の変更に応じて説明やメタデータの見直しが必要になりうる |
 
 ### 非機能の実現方式
