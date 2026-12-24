@@ -18,7 +18,7 @@ defaults:
 env:
   # Must match the Makefile; its version check fails the job otherwise.
   SWIFTFORMAT_VERSION: 0.64.8
-  SWIFTLINT_VERSION: 0.63.3
+  SWIFTLINT_VERSION: 0.65.1
 
 jobs:
   checks:
@@ -48,7 +48,7 @@ jobs:
             --output "$tools/swiftlint.zip"
           printf '%s  %s\n' \
             948ceac1e546861725c884027d67af936ceeea0e28ef52d269893e625559ce32 "$tools/swiftformat.zip" \
-            26db741d43f2f2dc26c0cf16911100a3e186c3d1dbb59e55ad3ac87b0de4538f "$tools/swiftlint.zip" \
+            caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d "$tools/swiftlint.zip" \
             | sha256sum --check --quiet
           unzip -q "$tools/swiftformat.zip" swiftformat_linux -d "$tools"
           # The regular swiftlint binary crashes without a Swift toolchain (libsourcekitd).

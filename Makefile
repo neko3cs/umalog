@@ -13,7 +13,7 @@ OPTIONAL_CHECKS := asan tsan audit
 EXTRA ?=
 # CI installs the same versions (.github/workflows/ios-quality.yml); change both together.
 SWIFTFORMAT_VERSION := 0.64.8
-SWIFTLINT_VERSION := 0.63.3
+SWIFTLINT_VERSION := 0.65.1
 # Extra options for format-check and lint, such as the reporter CI uses.
 LINT_FLAGS ?=
 
