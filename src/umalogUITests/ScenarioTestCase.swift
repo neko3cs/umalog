@@ -223,20 +223,26 @@ class UIテストケース: XCTestCase {
     /// - Parameter name: 項目の名前。
     func tapMenuItem(_ name: String) {
         let items = app.buttons.matching(identifier: name)
-        // 見つけた項目をそのまま使う。待機のあとに検索し直すと、その瞬間だけ触れないと判定されて失敗することがある
-        var target: XCUIElement?
-        let ready = NSPredicate { _, _ in
-            target = items.allElementsBoundByIndex.first { $0.exists && !$0.frame.isEmpty && $0.isHittable }
-            return target != nil
+        // 要素を介したタップは直前に位置を取り直し、項目が見えていても取得に失敗することがある。
+        // 表示アニメーションが終わって動かなくなった位置を控え、アプリの左上を基準にした座標でタップする
+        var previousFrame: CGRect?
+        var settledFrame: CGRect?
+        let settled = NSPredicate { _, _ in
+            let item = items.allElementsBoundByIndex.first { $0.exists && !$0.frame.isEmpty && $0.isHittable }
+            let frame = item?.frame
+            settledFrame = frame == previousFrame ? frame : nil
+            previousFrame = frame
+            return settledFrame != nil
         }
-        let appeared = XCTNSPredicateExpectation(predicate: ready, object: nil)
-        _ = XCTWaiter.wait(for: [appeared], timeout: 5)
-        guard let target else {
+        let appeared = XCTNSPredicateExpectation(predicate: settled, object: nil)
+        _ = XCTWaiter.wait(for: [appeared], timeout: 10)
+        guard let settledFrame else {
             XCTFail("\(name) をタップできない")
             return
         }
-        // UIMenu 内のボタンは要素への直接 tap() が "Activation point invalid" で失敗することがあるため、中央座標をタップする
-        target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: settledFrame.midX, dy: settledFrame.midY))
+            .tap()
     }
 
     /// 出走馬が未登録の買い目入力シートで、買い目を文字で入力する。
