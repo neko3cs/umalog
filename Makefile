@@ -21,7 +21,7 @@ LINT_FLAGS ?=
 define check-version
 @actual=$$($(2) 2>/dev/null) || actual='なし'; \
 if [[ "$$actual" != "$(3)" ]]; then \
-	printf '%s\n' "$(1) $(3) が必要です（検出した版: $$actual）。CI と同じ版をインストールしてください。" >&2; \
+	printf '%s が必要です（検出した版: %s）。CI と同じ版をインストールしてください。\n' "$(1) $(3)" "$$actual" >&2; \
 	exit 1; \
 fi
 endef
